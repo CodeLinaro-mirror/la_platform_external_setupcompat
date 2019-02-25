@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 package com.google.android.setupcompat;
 
 import android.os.Bundle;
@@ -21,5 +22,8 @@ import android.os.Bundle;
  * Declares the interface for compat related service methods.
  */
 interface ISetupCompatService {
+  /** Notifies SetupWizard that the screen is using PartnerCustomizationLayout */
+  oneway void validateActivity(String screenName, in Bundle arguments);
+
   oneway void logMetric(int metricType, in Bundle arguments, in Bundle extras);
 }
