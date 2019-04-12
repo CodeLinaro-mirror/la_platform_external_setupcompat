@@ -18,8 +18,10 @@ package com.google.android.setupcompat.template;
 
 import static java.lang.annotation.RetentionPolicy.SOURCE;
 
+import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.res.TypedArray;
+import android.os.Build.VERSION_CODES;
 import android.os.PersistableBundle;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
@@ -66,42 +68,12 @@ public final class FooterButton implements OnClickListener {
    * Allows client customize text, click listener and theme for footer button before Button has been
    * created. The {@link FooterBarMixin} will inflate a corresponding Button view.
    *
-   * @param context The context of application.
    * @param text The text for button.
    * @param listener The listener for button.
    * @param buttonType The type of button.
    * @param theme The theme for button.
-   * @deprecated use {@link #FooterButton.Builder(Context)} instead.
    */
-  @Deprecated
-  public FooterButton(
-      Context context,
-      @StringRes int text,
-      @Nullable OnClickListener listener,
-      @ButtonType int buttonType,
-      @StyleRes int theme) {
-    this(context.getString(text), listener, buttonType, theme);
-  }
-
-  /** @deprecated use {@link #FooterButton.Builder(Context)} instead. */
-  @Deprecated
-  public FooterButton(
-      Context context,
-      @StringRes int text,
-      @Nullable OnClickListener listener,
-      @StyleRes int theme) {
-    this(context.getString(text), listener, ButtonType.OTHER, theme);
-  }
-
-  /** @deprecated use {@link #FooterButton.Builder(Context)} instead. */
-  @Deprecated
-  public FooterButton(String text, @Nullable OnClickListener listener, @StyleRes int theme) {
-    this(text, listener, ButtonType.OTHER, theme);
-  }
-
-  /** @deprecated use {@link #FooterButton.Builder(Context)} instead. */
-  @Deprecated
-  public FooterButton(
+  private FooterButton(
       CharSequence text,
       @Nullable OnClickListener listener,
       @ButtonType int buttonType,
@@ -320,6 +292,7 @@ public final class FooterButton implements OnClickListener {
    * Returns footer button related metrics bundle for PartnerCustomizationLayout to log to
    * SetupWizard.
    */
+  @TargetApi(VERSION_CODES.Q)
   public PersistableBundle getMetrics(String buttonName) {
     PersistableBundle bundle = new PersistableBundle();
     bundle.putString(buttonName + KEY_BUTTON_TEXT, getText().toString());
