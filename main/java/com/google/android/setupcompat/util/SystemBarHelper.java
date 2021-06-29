@@ -24,6 +24,7 @@ import android.content.res.TypedArray;
 import android.os.Build.VERSION;
 import android.os.Build.VERSION_CODES;
 import android.os.Handler;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -43,7 +44,7 @@ import androidx.annotation.RequiresPermission;
  */
 public final class SystemBarHelper {
 
-  private static final Logger LOG = new Logger("SystemBarHelper");
+  private static final String TAG = "SystemBarHelper";
 
   /** Needs to be equal to View.STATUS_BAR_DISABLE_BACK */
   private static final int STATUS_BAR_DISABLE_BACK = 0x00400000;
@@ -328,7 +329,7 @@ public final class SystemBarHelper {
                 // If the decor view is not installed yet, try again in the next loop.
                 handler.post(checkDecorViewRunnable);
               } else {
-                LOG.e("Cannot get decor view of window: " + window);
+                Log.w(TAG, "Cannot get decor view of window: " + window);
               }
             }
           }

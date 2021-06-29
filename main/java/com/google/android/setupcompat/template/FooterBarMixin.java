@@ -103,8 +103,8 @@ public class FooterBarMixin implements Mixin {
           Button button = buttonContainer.findViewById(id);
           if (button != null) {
             button.setEnabled(enabled);
-            if (applyPartnerResources && !applyDynamicColor) {
-              updateButtonTextColorWithEnabledState(
+            if (applyPartnerResources) {
+              updateButtonTextColorWithPartnerConfig(
                   button,
                   (id == primaryButtonId || isSecondaryButtonInPrimaryStyle)
                       ? PartnerConfig.CONFIG_FOOTER_PRIMARY_BUTTON_TEXT_COLOR
@@ -608,20 +608,41 @@ public class FooterBarMixin implements Mixin {
     if (!applyPartnerResources) {
       return;
     }
-    FooterButtonStyleUtils.applyButtonPartnerResources(
+
+    // If dynamic color enabled, these colors won't be overrode by partner config.
+    // Instead, these colors align with the current theme colors.
+    if (!applyDynamicColor) {
+      updateButtonTextColorWithPartnerConfig(
+          button, footerButtonPartnerConfig.getButtonTextColorConfig());
+      FooterButtonStyleUtils.updateButtonBackgroundWithPartnerConfig(
+          context,
+          button,
+          footerButtonPartnerConfig.getButtonBackgroundConfig(),
+          footerButtonPartnerConfig.getButtonDisableAlphaConfig(),
+          footerButtonPartnerConfig.getButtonDisableBackgroundConfig());
+      FooterButtonStyleUtils.updateButtonRippleColorWithPartnerConfig(
+          context, button, footerButtonPartnerConfig);
+    }
+
+    FooterButtonStyleUtils.updateButtonTextSizeWithPartnerConfig(
+        context, button, footerButtonPartnerConfig.getButtonTextSizeConfig());
+    FooterButtonStyleUtils.updateButtonMinHeightWithPartnerConfig(
+        context, button, footerButtonPartnerConfig.getButtonMinHeightConfig());
+    FooterButtonStyleUtils.updateButtonTypeFaceWithPartnerConfig(
         context,
         button,
-        applyDynamicColor,
-        /* isButtonIconAtEnd= */ (button.getId() == primaryButtonId),
-        footerButtonPartnerConfig);
-    if (!applyDynamicColor) {
-      // adjust text color based on enabled state
-      updateButtonTextColorWithEnabledState(
-          button, footerButtonPartnerConfig.getButtonTextColorConfig());
-    }
+        footerButtonPartnerConfig.getButtonTextTypeFaceConfig(),
+        footerButtonPartnerConfig.getButtonTextStyleConfig());
+    FooterButtonStyleUtils.updateButtonRadiusWithPartnerConfig(
+        context, button, footerButtonPartnerConfig.getButtonRadiusConfig());
+    FooterButtonStyleUtils.updateButtonIconWithPartnerConfig(
+        context,
+        button,
+        footerButtonPartnerConfig.getButtonIconConfig(),
+        primaryButtonId == button.getId());
   }
 
-  private void updateButtonTextColorWithEnabledState(
+  private void updateButtonTextColorWithPartnerConfig(
       Button button, PartnerConfig buttonTextColorConfig) {
     if (button.isEnabled()) {
       FooterButtonStyleUtils.updateButtonTextEnabledColorWithPartnerConfig(
