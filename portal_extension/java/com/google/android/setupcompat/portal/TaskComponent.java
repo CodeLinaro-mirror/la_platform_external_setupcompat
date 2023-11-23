@@ -27,7 +27,10 @@ import com.google.android.setupcompat.internal.Preconditions;
 /**
  * A class that represents how a persistent notification is to be presented to the user using the
  * {@link com.google.android.setupcompat.portal.ISetupNotificationServicePortalExtension }.
+ *
+ * @deprecated use {@link com.google.android.setupcompat.portal.v1_1.TaskComponent}.
  */
+@Deprecated
 public class TaskComponent implements Parcelable {
   private final String packageName;
   private final String taskName;
