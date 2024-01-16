@@ -19,5 +19,6 @@ package com.google.android.setupcompat.portal;
 /**
  * A class that represents how a persistent notification is to be presented to the user using the
  * {@link com.google.android.setupcompat.portal.ISetupNotificationServicePortalExtension }.
+ * @Deprecated, use {@link com.google.android.setupcompat.portal.v1_1.TaskkComponent}.
  */
 parcelable TaskComponent;
