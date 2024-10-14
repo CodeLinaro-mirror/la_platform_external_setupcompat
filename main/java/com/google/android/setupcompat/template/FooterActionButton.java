@@ -22,12 +22,13 @@ import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
-import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 /** Button that can react to touch when disabled. */
-public class FooterActionButton extends Button {
+@SuppressWarnings("AppCompatCustomView")
+public class FooterActionButton extends Button implements IFooterActionButton {
 
-  @Nullable private FooterButton footerButton;
+  @VisibleForTesting FooterButton footerButton;
   private boolean isPrimaryButtonStyle = false;
 
   public FooterActionButton(Context context, AttributeSet attrs) {
@@ -38,8 +39,6 @@ public class FooterActionButton extends Button {
     this.footerButton = footerButton;
   }
 
-  // getOnClickListenerWhenDisabled is responsible for handling accessibility correctly, calling
-  // performClick if necessary.
   @SuppressLint("ClickableViewAccessibility")
   @Override
   public boolean onTouchEvent(MotionEvent event) {
@@ -47,6 +46,8 @@ public class FooterActionButton extends Button {
       if (footerButton != null
           && !footerButton.isEnabled()
           && footerButton.getVisibility() == View.VISIBLE) {
+        // getOnClickListenerWhenDisabled is responsible for handling accessibility correctly,
+        // calling performClick if necessary.
         OnClickListener listener = footerButton.getOnClickListenerWhenDisabled();
         if (listener != null) {
           listener.onClick(this);
@@ -65,7 +66,7 @@ public class FooterActionButton extends Button {
     this.isPrimaryButtonStyle = isPrimaryButtonStyle;
   }
 
-  /** Returns true when the footer button is primary button style. */
+  @Override
   public boolean isPrimaryButtonStyle() {
     return isPrimaryButtonStyle;
   }
