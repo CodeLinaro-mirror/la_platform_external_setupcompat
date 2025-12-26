@@ -37,6 +37,10 @@ public enum PartnerConfig {
   // Background color of the footer bar.
   CONFIG_FOOTER_BAR_BG_COLOR(PartnerConfigKey.KEY_FOOTER_BAR_BG_COLOR, ResourceType.COLOR),
 
+  // Background color of the footer bar when there is more content to scroll.
+  CONFIG_FOOTER_BAR_MORE_TO_SCROLL_BG_COLOR(
+      PartnerConfigKey.SETUP_COMPAT_FOOTER_BAR_MORE_TO_SCROLL_BG_COLOR, ResourceType.COLOR),
+
   // The min height of the footer buttons
   CONFIG_FOOTER_BAR_MIN_HEIGHT(PartnerConfigKey.KEY_FOOTER_BAR_MIN_HEIGHT, ResourceType.DIMENSION),
 
@@ -549,7 +553,10 @@ public enum PartnerConfig {
 
   // The selected radius of the card view.
   CONFIG_CARD_VIEW_SELECTED_RADIUS(
-      PartnerConfigKey.KEY_CARD_VIEW_SELECTED_RADIUS, ResourceType.DIMENSION);
+      PartnerConfigKey.KEY_CARD_VIEW_SELECTED_RADIUS, ResourceType.DIMENSION),
+
+  // The background color of list items.
+  CONFIG_ITEMS_BACKGROUND_COLOR(PartnerConfigKey.KEY_ITEMS_BACKGROUND_COLOR, ResourceType.COLOR);
 
   /** Resource type of the partner resources type. */
   public enum ResourceType {
