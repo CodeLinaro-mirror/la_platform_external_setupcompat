@@ -109,6 +109,9 @@ public class PartnerConfigHelper {
   public static final String IS_SUW_USE_MODAL_DIALOG_ENABLED = "isSuwUseModalDialogEnabled";
 
   @VisibleForTesting
+  public static final String IS_SUW_USE_DESKTOP_LAYOUT_ENABLED = "isSuwUseDesktopLayoutEnabled";
+
+  @VisibleForTesting
   public static final String IS_SUW_USE_A11Y_SHORTCUT_ENABLED = "isSuwUseA11yShortcutEnabled";
 
   /** The method name to get the if the keyboard focus enhancement enabled */
@@ -189,6 +192,10 @@ public class PartnerConfigHelper {
   private static Bundle enableAnimatedQrCodeBundle = null;
 
   @VisibleForTesting public static Bundle enableMetricsLoggingBundle = null;
+
+  @SuppressWarnings("NonFinalStaticField")
+  @VisibleForTesting
+  public static Bundle suwUseDesktopLayoutBundle = null;
 
   @SuppressWarnings("NonFinalStaticField")
   @VisibleForTesting
@@ -907,6 +914,7 @@ public class PartnerConfigHelper {
     enableMetricsLoggingBundle = null;
     suwJoinedUpLoadingBundle = null;
     oneTapBundle = null;
+    suwUseDesktopLayoutBundle = null;
     suwUseA11yShortcutBundle = null;
   }
 
@@ -1243,17 +1251,18 @@ public class PartnerConfigHelper {
 
   /** Returns true if the One Tap feature is enabled in SetupWizard. */
   public static boolean isOneTapEnabled(@NonNull Context context) {
-    if (oneTapBundle == null || oneTapBundle.isEmpty()) {
-      try {
-        oneTapBundle =
-            context
-                .getContentResolver()
-                .call(getContentUri(), IS_ONE_TAP_ENABLED, /* arg= */ null, /* extras= */ null);
-      } catch (IllegalArgumentException | SecurityException exception) {
-        Log.w(TAG, "SetupWizard One Tap status unknown; return as false.");
-        oneTapBundle = null;
-        return false;
-      }
+    // We want to fetch the latest value of the flag, so we don't cache the result.
+    // This value is not so frequently read, so the performance impact of fetching the flag value
+    // may be acceptable.
+    try {
+      oneTapBundle =
+          context
+              .getContentResolver()
+              .call(getContentUri(), IS_ONE_TAP_ENABLED, /* arg= */ null, /* extras= */ null);
+    } catch (IllegalArgumentException | SecurityException exception) {
+      Log.w(TAG, "SetupWizard One Tap status unknown; return as false.");
+      oneTapBundle = null;
+      return false;
     }
     if (oneTapBundle == null || oneTapBundle.isEmpty()) {
       return false;
@@ -1394,6 +1403,16 @@ public class PartnerConfigHelper {
       return suwUseModalDialogBundle.getBoolean(IS_SUW_USE_MODAL_DIALOG_ENABLED, false);
     }
 
+    return false;
+  }
+
+  /** Returns true if the SetupWizard use desktop layout. */
+  public static boolean isSuwUseDesktopLayoutEnabled(@NonNull Context context) {
+    suwUseDesktopLayoutBundle =
+        getPartnerBundle(context, IS_SUW_USE_DESKTOP_LAYOUT_ENABLED, suwUseDesktopLayoutBundle);
+    if (suwUseDesktopLayoutBundle != null) {
+      return suwUseDesktopLayoutBundle.getBoolean(IS_SUW_USE_DESKTOP_LAYOUT_ENABLED, false);
+    }
     return false;
   }
 
