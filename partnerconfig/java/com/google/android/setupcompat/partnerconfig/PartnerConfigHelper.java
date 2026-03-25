@@ -109,10 +109,6 @@ public class PartnerConfigHelper {
   public static final String IS_SUW_USE_MODAL_DIALOG_ENABLED = "isSuwUseModalDialogEnabled";
 
   @VisibleForTesting
-  public static final String IS_SUW_DISABLE_TRANSITIONS_IN_MODAL_VIEW_ACTIVE =
-      "isSuwDisableTransitionsInModalViewActive";
-
-  @VisibleForTesting
   public static final String IS_SUW_USE_DESKTOP_LAYOUT_ENABLED = "isSuwUseDesktopLayoutEnabled";
 
   @VisibleForTesting
@@ -1396,28 +1392,23 @@ public class PartnerConfigHelper {
 
   /** Returns true if the SetupWizard use modal dialog. */
   public static boolean isSuwUseModalDialogEnabled(@NonNull Context context) {
-    return getBooleanFromPartnerBundle(context, IS_SUW_USE_MODAL_DIALOG_ENABLED);
-  }
-
-  /** Returns true if transitions for modal dialogs are disabled. */
-  public static boolean isSuwDisableTransitionsInModalViewActive(@NonNull Context context) {
-    return getBooleanFromPartnerBundle(context, IS_SUW_DISABLE_TRANSITIONS_IN_MODAL_VIEW_ACTIVE);
-  }
-
-  private static boolean getBooleanFromPartnerBundle(@NonNull Context context, String method) {
-    Bundle bundle = null;
+    Bundle suwUseModalDialogBundle = null;
     try {
-      bundle =
+      suwUseModalDialogBundle =
           context
               .getContentResolver()
-              .call(getContentUri(), method, /* arg= */ null, /* extras= */ null);
+              .call(
+                  getContentUri(),
+                  IS_SUW_USE_MODAL_DIALOG_ENABLED,
+                  /* arg= */ null,
+                  /* extras= */ null);
     } catch (IllegalArgumentException | SecurityException exception) {
-      Log.w(TAG, "Method " + method + " is unknown");
+      Log.w(TAG, "Method " + IS_SUW_USE_MODAL_DIALOG_ENABLED + " is unknown");
       return false;
     }
 
-    if (bundle != null && !bundle.isEmpty()) {
-      return bundle.getBoolean(method, false);
+    if (suwUseModalDialogBundle != null && !suwUseModalDialogBundle.isEmpty()) {
+      return suwUseModalDialogBundle.getBoolean(IS_SUW_USE_MODAL_DIALOG_ENABLED, false);
     }
 
     return false;
