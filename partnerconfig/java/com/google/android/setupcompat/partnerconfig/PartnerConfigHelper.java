@@ -131,6 +131,9 @@ public class PartnerConfigHelper {
   /** The method name to get if the One Tap (go/one-tap) feature is enabled. */
   @VisibleForTesting public static final String IS_ONE_TAP_ENABLED = "isOneTapEnabled";
 
+  /** The method name to get if the Multiworker feature is enabled. */
+  @VisibleForTesting public static final String IS_MULTIWORKER_ENABLED = "isMultiworkerEnabled";
+
   @VisibleForTesting
   public static final String GET_SUW_DEFAULT_THEME_STRING_METHOD = "suwDefaultThemeString";
 
@@ -167,6 +170,8 @@ public class PartnerConfigHelper {
   @VisibleForTesting public static Bundle suwJoinedUpLoadingBundle = null;
 
   @VisibleForTesting public static Bundle oneTapBundle = null;
+
+  @VisibleForTesting public static Bundle multiworkerBundle = null;
 
   private static PartnerConfigHelper instance = null;
 
@@ -925,6 +930,7 @@ public class PartnerConfigHelper {
     enableMetricsLoggingBundle = null;
     suwJoinedUpLoadingBundle = null;
     oneTapBundle = null;
+    multiworkerBundle = null;
     suwUseDesktopLayoutBundle = null;
     suwUseA11yShortcutBundle = null;
     suwUseFocusRingBundle = null;
@@ -1280,6 +1286,26 @@ public class PartnerConfigHelper {
       return false;
     }
     return oneTapBundle.getBoolean(IS_ONE_TAP_ENABLED);
+  }
+
+  /** Returns true if the Multiworker feature is enabled in SetupWizard. */
+  public static boolean isMultiworkerEnabled(@NonNull Context context) {
+    if (multiworkerBundle == null || multiworkerBundle.isEmpty()) {
+      try {
+        multiworkerBundle =
+            context
+                .getContentResolver()
+                .call(getContentUri(), IS_MULTIWORKER_ENABLED, /* arg= */ null, /* extras= */ null);
+      } catch (IllegalArgumentException | SecurityException exception) {
+        Log.w(TAG, "SetupWizard Multiworker status unknown; return as false.");
+        multiworkerBundle = null;
+        return false;
+      }
+    }
+    if (multiworkerBundle == null || multiworkerBundle.isEmpty()) {
+      return false;
+    }
+    return multiworkerBundle.getBoolean(IS_MULTIWORKER_ENABLED);
   }
 
   /**

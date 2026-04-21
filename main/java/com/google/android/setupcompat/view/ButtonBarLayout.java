@@ -78,6 +78,11 @@ public class ButtonBarLayout extends LinearLayout {
 
   @Override
   protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+    if (PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(getContext())) {
+      super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+      return;
+    }
+
     final int widthSize = MeasureSpec.getSize(widthMeasureSpec);
 
     setStacked(false);
@@ -98,7 +103,9 @@ public class ButtonBarLayout extends LinearLayout {
 
     final boolean childrenLargerThanContainer =
         ((widthSize > 0) && (getMeasuredWidth() > widthSize)) || stackedButtonForExpressiveStyle;
-    if (!isFooterButtonsEvenlyWeighted(getContext()) && childrenLargerThanContainer) {
+    if (!PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(getContext())
+        && !isFooterButtonsEvenlyWeighted(getContext())
+        && childrenLargerThanContainer) {
       setStacked(true);
 
       // Measure again in the new orientation.

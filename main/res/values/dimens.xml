@@ -7,4 +7,6 @@
   <dimen name="suc_glif_expressive_down_button_height">56dp</dimen>
   <dimen name="suc_glif_expressive_down_button_radius">28dp</dimen>
 
+  <dimen name="suc_desktop_footer_button_min_width">100dp</dimen>
+
 </resources>
