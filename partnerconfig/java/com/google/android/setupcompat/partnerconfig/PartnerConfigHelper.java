@@ -121,6 +121,9 @@ public class PartnerConfigHelper {
   @VisibleForTesting
   public static final String IS_SUW_USE_FOCUS_RING_ENABLED = "isSuwUseFocusRingEnabled";
 
+  @VisibleForTesting
+  public static final String IS_SUW_USE_FOCUS_RING_THEME_ENABLED = "isSuwUseFocusRingThemeEnabled";
+
   /** The method name to get the if the keyboard focus enhancement enabled */
   @VisibleForTesting
   public static final String IS_KEYBOARD_FOCUS_ENHANCEMENT_ENABLED_METHOD =
@@ -216,6 +219,10 @@ public class PartnerConfigHelper {
   @SuppressWarnings("NonFinalStaticField")
   @VisibleForTesting
   public static Bundle suwUseFocusRingBundle = null;
+
+  @SuppressWarnings("NonFinalStaticField")
+  @VisibleForTesting
+  public static Bundle suwUseFocusRingThemeBundle = null;
 
   @VisibleForTesting public static int savedOrientation = Configuration.ORIENTATION_PORTRAIT;
 
@@ -934,6 +941,7 @@ public class PartnerConfigHelper {
     suwUseDesktopLayoutBundle = null;
     suwUseA11yShortcutBundle = null;
     suwUseFocusRingBundle = null;
+    suwUseFocusRingThemeBundle = null;
   }
 
   /**
@@ -1357,6 +1365,9 @@ public class PartnerConfigHelper {
     if (enableDelightfulSetupBundle != null && !enableDelightfulSetupBundle.isEmpty()) {
       return enableDelightfulSetupBundle.getBoolean(IS_DELIGHTFUL_SETUP_ENABLED, false);
     }
+    if (context instanceof Activity activity) {
+      return activity.getIntent().getBooleanExtra(IS_DELIGHTFUL_SETUP_ENABLED, false);
+    }
     return false;
   }
 
@@ -1366,6 +1377,9 @@ public class PartnerConfigHelper {
         getPartnerBundle(context, IS_ANIMATED_ICON_ENABLED, enableAnimatedIconBundle);
     if (enableAnimatedIconBundle != null && !enableAnimatedIconBundle.isEmpty()) {
       return enableAnimatedIconBundle.getBoolean(IS_ANIMATED_ICON_ENABLED, false);
+    }
+    if (context instanceof Activity activity) {
+      return activity.getIntent().getBooleanExtra(IS_ANIMATED_ICON_ENABLED, false);
     }
     return false;
   }
@@ -1475,6 +1489,16 @@ public class PartnerConfigHelper {
         getPartnerBundle(context, IS_SUW_USE_FOCUS_RING_ENABLED, suwUseFocusRingBundle);
     if (suwUseFocusRingBundle != null && !suwUseFocusRingBundle.isEmpty()) {
       return suwUseFocusRingBundle.getBoolean(IS_SUW_USE_FOCUS_RING_ENABLED, false);
+    }
+    return false;
+  }
+
+  /** Returns true if the SetupWizard use focus ring theme. */
+  public static boolean isSuwUseFocusRingThemeEnabled(@NonNull Context context) {
+    suwUseFocusRingThemeBundle =
+        getPartnerBundle(context, IS_SUW_USE_FOCUS_RING_THEME_ENABLED, suwUseFocusRingThemeBundle);
+    if (suwUseFocusRingThemeBundle != null && !suwUseFocusRingThemeBundle.isEmpty()) {
+      return suwUseFocusRingThemeBundle.getBoolean(IS_SUW_USE_FOCUS_RING_THEME_ENABLED, false);
     }
     return false;
   }

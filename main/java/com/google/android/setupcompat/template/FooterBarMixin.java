@@ -1112,6 +1112,8 @@ public class FooterBarMixin implements Mixin {
                   instanceof ViewGroup.MarginLayoutParams mlp) {
                 backButtonWidthAndMargin += mlp.leftMargin + mlp.rightMargin;
               }
+              // Elevate the back button so it receives clicks above the footer bar container.
+              elevateBackButton(backButtonContainer, buttonContainer);
             }
           }
 
@@ -1689,7 +1691,14 @@ public class FooterBarMixin implements Mixin {
     if (button != null) {
       LinearLayout.LayoutParams layoutParams = (LinearLayout.LayoutParams) button.getLayoutParams();
       layoutParams.width = width;
-      layoutParams.height = height;
+      if (PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+        float minHeight =
+            PartnerConfigHelper.get(context)
+                .getDimension(context, PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT);
+        layoutParams.height = minHeight > 0 ? Math.round(minHeight) : height;
+      } else {
+        layoutParams.height = height;
+      }
       button.setLayoutParams(layoutParams);
     }
     setDownButtonRadius(button);
@@ -2218,5 +2227,28 @@ public class FooterBarMixin implements Mixin {
   @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
   public boolean isFooterBarHiddenByIme() {
     return footerBarHiddenByIme;
+  }
+
+  /**
+   * Elevates the back button container to ensure it is drawn on top of the footer bar container.
+   *
+   * @param backButtonContainer The container of the floating back button.
+   * @param footerBarContainer The container of the footer bar.
+   */
+  public static void elevateBackButton(View backButtonContainer, View footerBarContainer) {
+    if (backButtonContainer == null || footerBarContainer == null) {
+      return;
+    }
+    if (backButtonContainer.getElevation() != footerBarContainer.getElevation() + 1f) {
+      backButtonContainer.setElevation(footerBarContainer.getElevation() + 1f);
+    }
+    if (backButtonContainer.getTranslationZ() != footerBarContainer.getTranslationZ() + 1f) {
+      backButtonContainer.setTranslationZ(footerBarContainer.getTranslationZ() + 1f);
+    }
+    if (backButtonContainer.getParent() instanceof ViewGroup parent) {
+      if (parent.indexOfChild(backButtonContainer) != parent.getChildCount() - 1) {
+        backButtonContainer.bringToFront();
+      }
+    }
   }
 }
