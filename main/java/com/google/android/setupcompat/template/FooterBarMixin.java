@@ -32,6 +32,7 @@ import android.os.Build.VERSION_CODES;
 import android.os.PersistableBundle;
 import androidx.fragment.app.Fragment;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -43,6 +44,7 @@ import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.LinearLayout.LayoutParams;
+import android.widget.Space;
 import androidx.annotation.AttrRes;
 import androidx.annotation.CallSuper;
 import androidx.annotation.ColorInt;
@@ -135,6 +137,11 @@ public class FooterBarMixin implements Mixin {
 
   @VisibleForTesting public final FooterBarMixinMetrics metrics = new FooterBarMixinMetrics();
 
+  private static final String DUMMY_VIEW_TAG = "footer_dummy_view";
+  // 4dp is for Material button insets.
+  private static final float DEFAULT_EXTRA_PADDING_DP = 4f;
+
+  private boolean forceFooterVisible = false;
   private boolean footerBarHiddenByIme = false;
   private int originalFooterVisibility = View.VISIBLE;
   private ViewTreeObserver.OnPreDrawListener imeVisibilityGuard;
@@ -160,6 +167,13 @@ public class FooterBarMixin implements Mixin {
           }
         }
       };
+
+  private boolean hasVisibleButtons() {
+    Button primaryButton = getPrimaryButtonView();
+    Button secondaryButton = getSecondaryButtonView();
+    return (primaryButton != null && primaryButton.getVisibility() == View.VISIBLE)
+        || (secondaryButton != null && secondaryButton.getVisibility() == View.VISIBLE);
+  }
 
   private FooterButton.OnButtonEventListener createButtonEventListener(@IdRes int id) {
 
@@ -1016,9 +1030,48 @@ public class FooterBarMixin implements Mixin {
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
       setButtonWidthForExpressiveStyle();
     }
+
     if (VERSION.SDK_INT >= VERSION_CODES.LOLLIPOP) {
       buttonContainer.requestApplyInsets();
     }
+
+    if (forceFooterVisible && PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      forceFooterBarVisible();
+    }
+  }
+
+  private void addDummyView() {
+    if (!PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      return;
+    }
+    if (buttonContainer == null || buttonContainer.findViewWithTag(DUMMY_VIEW_TAG) != null) {
+      return;
+    }
+    Space dummyView = new Space(context);
+    dummyView.setTag(DUMMY_VIEW_TAG);
+
+    float minHeight = 0;
+    if (PartnerConfigHelper.get(context)
+        .isPartnerConfigAvailable(PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT)) {
+      minHeight =
+          PartnerConfigHelper.get(context)
+              .getDimension(context, PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT);
+    }
+    if (minHeight == 0) {
+      minHeight =
+          TypedValue.applyDimension(
+              TypedValue.COMPLEX_UNIT_DIP, 48, context.getResources().getDisplayMetrics());
+    }
+
+    // Add 4dp to account for the default inset/padding of a Material button in the footer bar.
+    float extraPadding =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            DEFAULT_EXTRA_PADDING_DP,
+            context.getResources().getDisplayMetrics());
+
+    dummyView.setLayoutParams(new LinearLayout.LayoutParams(0, (int) (minHeight + extraPadding)));
+    buttonContainer.addView(dummyView);
   }
 
   private void applyFocusRingDrawable(View view, int color) {
@@ -1078,6 +1131,7 @@ public class FooterBarMixin implements Mixin {
           // We also check this inside the post() block to handle race conditions where a
           // layout update is scheduled before the down button is enabled but executes after.
           if (isDownButtonEnabled()) {
+            buttonContainer.setVisibility(View.VISIBLE);
             setDownButtonForExpressiveStyle();
             return;
           }
@@ -1209,11 +1263,7 @@ public class FooterBarMixin implements Mixin {
               }
             } else {
               if (i > 0) {
-                if (buttonContainer.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
-                  lp.setMarginEnd(footerBarButtonMiddleSpacing);
-                } else {
-                  lp.setMarginStart(footerBarButtonMiddleSpacing);
-                }
+                lp.setMarginStart(footerBarButtonMiddleSpacing);
               }
             }
             button.setLayoutParams(lp);
@@ -1806,12 +1856,39 @@ public class FooterBarMixin implements Mixin {
     boolean secondaryVisible =
         secondaryButton != null && secondaryButton.getVisibility() == View.VISIBLE;
 
+    boolean shouldForceVisible =
+        forceFooterVisible && PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context);
     if (buttonContainer != null) {
       buttonContainer.setVisibility(
-          primaryVisible || secondaryVisible
+          primaryVisible || secondaryVisible || shouldForceVisible
               ? View.VISIBLE
               : removeFooterBarWhenEmpty ? View.GONE : View.INVISIBLE);
     }
+  }
+
+  /**
+   * Forces the footer bar to be inflated and visible. This is useful for desktop layouts where the
+   * footer bar space is needed to avoid overlapping with the back button, even if there are no
+   * footer buttons explicitly set.
+   */
+  public void forceFooterBarVisible() {
+    if (!PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      return;
+    }
+    ensureFooterInflated();
+    forceFooterVisible = true;
+
+    View dummyView = buttonContainer.findViewWithTag(DUMMY_VIEW_TAG);
+    if (hasVisibleButtons()) {
+      if (dummyView != null) {
+        buttonContainer.removeView(dummyView);
+      }
+    } else {
+      if (dummyView == null) {
+        addDummyView();
+      }
+    }
+    autoSetButtonBarVisibility();
   }
 
   /** Returns the visibility status for this footer bar. */
