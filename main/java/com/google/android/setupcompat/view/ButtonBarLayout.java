@@ -180,16 +180,19 @@ public class ButtonBarLayout extends LinearLayout {
       // balanced to compensate for different alignment for borderless (left) button and
       // the raised (right) button. When it's stacked, we want the buttons to be centered,
       // so we balance out the paddings here.
-      saveCurrentPaddingAsOriginal();
-      int paddingHorizontal = Math.max(originalPaddingLeft, originalPaddingRight);
-      setPadding(paddingHorizontal, getPaddingTop(), paddingHorizontal, getPaddingBottom());
-    } else {
-      // When unstacking, restore the original padding. It also been used for save the original
-      // padding when stacked button become unstacked to avoid the padding been reset.
-      if (PartnerConfigHelper.isGlifExpressiveEnabled(getContext())) {
+      // Note: This balanced padding hack is skipped for Glif Expressive styles because
+      // expressive stacked buttons occupy the full available width and must preserve
+      // dynamic asymmetrical window insets (e.g. landscape notch offsets) applied by FooterBarMixin.
+      if (!PartnerConfigHelper.isGlifExpressiveEnabled(getContext())) {
         saveCurrentPaddingAsOriginal();
+        int paddingHorizontal = Math.max(originalPaddingLeft, originalPaddingRight);
+        setPadding(paddingHorizontal, getPaddingTop(), paddingHorizontal, getPaddingBottom());
       }
-      setPadding(originalPaddingLeft, getPaddingTop(), originalPaddingRight, getPaddingBottom());
+    } else {
+      // When unstacking, restore the original padding.
+      if (!PartnerConfigHelper.isGlifExpressiveEnabled(getContext())) {
+        setPadding(originalPaddingLeft, getPaddingTop(), originalPaddingRight, getPaddingBottom());
+      }
     }
   }
 
@@ -199,8 +202,8 @@ public class ButtonBarLayout extends LinearLayout {
   }
 
   private boolean isPrimaryButtonStyle(View child) {
-    return child instanceof FooterActionButton
-        && ((FooterActionButton) child).isPrimaryButtonStyle();
+    return child instanceof FooterActionButton footerActionButton
+        && footerActionButton.isPrimaryButtonStyle();
   }
 
   /**
@@ -249,8 +252,8 @@ public class ButtonBarLayout extends LinearLayout {
     int primaryButtonCount = 0;
     for (int i = 0; i < childCount; i++) {
       View child = getChildAt(i);
-      if (child instanceof FooterActionButton) {
-        if (((FooterActionButton) child).isPrimaryButtonStyle()) {
+      if (child instanceof FooterActionButton footerActionButton) {
+        if (footerActionButton.isPrimaryButtonStyle()) {
           primaryButtonCount += 1;
         }
       }

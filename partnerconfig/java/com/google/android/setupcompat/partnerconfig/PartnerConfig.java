@@ -568,7 +568,11 @@ public enum PartnerConfig {
 
   // The flag to allow hide footer bar when IME shown.
   CONFIG_FOOTER_BAR_HIDE_WHEN_IME_SHOWN(
-      PartnerConfigKey.KEY_FOOTER_BAR_HIDE_WHEN_IME_SHOWN, ResourceType.BOOL);
+      PartnerConfigKey.KEY_FOOTER_BAR_HIDE_WHEN_IME_SHOWN, ResourceType.BOOL),
+
+  // The flag to track if refined layout optimization is enabled.
+  CONFIG_IS_REFINED_LAYOUT_ENABLED(
+      PartnerConfigKey.KEY_IS_REFINED_LAYOUT_ENABLED, ResourceType.BOOL);
 
   /** Resource type of the partner resources type. */
   public enum ResourceType {
