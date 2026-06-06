@@ -32,15 +32,19 @@ import android.os.Build.VERSION_CODES;
 import android.os.PersistableBundle;
 import androidx.fragment.app.Fragment;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewStub;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.LinearLayout.LayoutParams;
+import android.widget.Space;
 import androidx.annotation.AttrRes;
 import androidx.annotation.CallSuper;
 import androidx.annotation.ColorInt;
@@ -49,9 +53,11 @@ import androidx.annotation.LayoutRes;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.annotation.StyleRes;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.setupcompat.PartnerCustomizationLayout;
 import com.google.android.setupcompat.R;
@@ -64,10 +70,13 @@ import com.google.android.setupcompat.logging.internal.FooterBarMixinMetrics;
 import com.google.android.setupcompat.partnerconfig.PartnerConfig;
 import com.google.android.setupcompat.partnerconfig.PartnerConfigHelper;
 import com.google.android.setupcompat.template.FooterButton.ButtonType;
+import com.google.android.setupcompat.util.FocusIndicatorDrawable;
 import com.google.android.setupcompat.util.KeyboardHelper;
 import com.google.android.setupcompat.util.Logger;
 import com.google.android.setupcompat.view.ButtonBarLayout;
+import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * A {@link Mixin} for managing buttons. By default, the button bar expects that buttons on the
@@ -110,10 +119,12 @@ public class FooterBarMixin implements Mixin {
   @ColorInt private final int footerBarSecondaryBackgroundColor;
   private boolean removeFooterBarWhenEmpty = true;
   private boolean isSecondaryButtonInPrimaryStyle = false;
+  private boolean isTertiaryButtonInPrimaryStyle = true;
   private final int footerBarPrimaryButtonEnabledTextColor;
   private final int footerBarSecondaryButtonEnabledTextColor;
   private final int footerBarPrimaryButtonDisabledTextColor;
   private final int footerBarSecondaryButtonDisabledTextColor;
+  private final int landMiddleHorizontalSpacing;
   private static final String KEY_HOST_FRAGMENT_NAME = "HostFragmentName";
   private static final String KEY_HOST_FRAGMENT_TAG = "HostFragmentTag";
   private String hostFragmentName;
@@ -126,6 +137,44 @@ public class FooterBarMixin implements Mixin {
 
   @VisibleForTesting public final FooterBarMixinMetrics metrics = new FooterBarMixinMetrics();
 
+  private static final String DUMMY_VIEW_TAG = "footer_dummy_view";
+  // 4dp is for Material button insets.
+  private static final float DEFAULT_EXTRA_PADDING_DP = 4f;
+
+  private boolean forceFooterVisible = false;
+  private boolean footerBarHiddenByIme = false;
+  private int originalFooterVisibility = View.VISIBLE;
+  private ViewTreeObserver.OnPreDrawListener imeVisibilityGuard;
+
+  private final ViewTreeObserver.OnWindowFocusChangeListener windowFocusChangeListener =
+      hasFocus -> {
+        if (hasFocus && buttonContainer != null) {
+          // When the window gains focus (e.g., Activity restored, screen unlocked), request to
+          // apply insets again to ensure the footer bar state is synchronized with the current
+          // system state (e.g., IME visibility).
+          //
+          // This is necessary because:
+          // 1. The IME visibility state might have changed while the window lost focus (e.g.,
+          //    device powered off/on while IME was shown), and the new insets might be missed.
+          // 2. requestApplyInsets() is lightweight and only triggers a layout pass if the insets
+          //    have actually changed.
+          // 3. Requesting insets on the root view ensures that sibling content views (like
+          //    ScrollView) also receive the updated insets to resize properly when the IME opens.
+          if (buttonContainer.getRootView() != null) {
+            buttonContainer.getRootView().requestApplyInsets();
+          } else {
+            buttonContainer.requestApplyInsets();
+          }
+        }
+      };
+
+  private boolean hasVisibleButtons() {
+    Button primaryButton = getPrimaryButtonView();
+    Button secondaryButton = getSecondaryButtonView();
+    return (primaryButton != null && primaryButton.getVisibility() == View.VISIBLE)
+        || (secondaryButton != null && secondaryButton.getVisibility() == View.VISIBLE);
+  }
+
   private FooterButton.OnButtonEventListener createButtonEventListener(@IdRes int id) {
 
     return new FooterButton.OnButtonEventListener() {
@@ -137,7 +186,6 @@ public class FooterBarMixin implements Mixin {
           if (button != null) {
             button.setEnabled(enabled);
 
-            // TODO: b/364981299 - Use partner config to allow user to customize text color.
             if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
               if (id == primaryButtonId || isSecondaryButtonInPrimaryStyle) {
                 updateTextColorForButton(
@@ -154,17 +202,16 @@ public class FooterBarMixin implements Mixin {
                         ? footerBarSecondaryButtonEnabledTextColor
                         : footerBarSecondaryButtonDisabledTextColor);
               }
-            } else {
-              if (applyPartnerResources && !applyDynamicColor) {
-                updateButtonTextColorWithStates(
-                    button,
-                    (id == primaryButtonId || isSecondaryButtonInPrimaryStyle)
-                        ? PartnerConfig.CONFIG_FOOTER_PRIMARY_BUTTON_TEXT_COLOR
-                        : PartnerConfig.CONFIG_FOOTER_SECONDARY_BUTTON_TEXT_COLOR,
-                    (id == primaryButtonId || isSecondaryButtonInPrimaryStyle)
-                        ? PartnerConfig.CONFIG_FOOTER_PRIMARY_BUTTON_DISABLED_TEXT_COLOR
-                        : PartnerConfig.CONFIG_FOOTER_SECONDARY_BUTTON_DISABLED_TEXT_COLOR);
-              }
+            }
+            if (applyPartnerResources && !applyDynamicColor) {
+              updateButtonTextColorWithStates(
+                  button,
+                  (id == primaryButtonId || isSecondaryButtonInPrimaryStyle)
+                      ? PartnerConfig.CONFIG_FOOTER_PRIMARY_BUTTON_TEXT_COLOR
+                      : PartnerConfig.CONFIG_FOOTER_SECONDARY_BUTTON_TEXT_COLOR,
+                  (id == primaryButtonId || isSecondaryButtonInPrimaryStyle)
+                      ? PartnerConfig.CONFIG_FOOTER_PRIMARY_BUTTON_DISABLED_TEXT_COLOR
+                      : PartnerConfig.CONFIG_FOOTER_SECONDARY_BUTTON_DISABLED_TEXT_COLOR);
             }
           }
         }
@@ -297,6 +344,9 @@ public class FooterBarMixin implements Mixin {
     footerBarButtonStackMiddleSpacing =
         a.getDimensionPixelSize(
             R.styleable.SucFooterBarMixin_sucFooterBarButtonStackMiddleSpacing, 0);
+    landMiddleHorizontalSpacing =
+        a.getDimensionPixelSize(
+            R.styleable.SucFooterBarMixin_sucFooterBarLandMiddleHorizontalSpacing, 0);
 
     int primaryBtn =
         a.getResourceId(R.styleable.SucFooterBarMixin_sucFooterBarPrimaryFooterButton, 0);
@@ -308,20 +358,41 @@ public class FooterBarMixin implements Mixin {
 
     if (secondaryBtn != 0) {
       setSecondaryButton(inflater.inflate(secondaryBtn));
-      metrics.logPrimaryButtonInitialStateVisibility(/* isVisible= */ true, /* isUsingXml= */ true);
+      metrics.logSecondaryButtonInitialStateVisibility(
+          /* isVisible= */ true, /* isUsingXml= */ true);
     }
 
     if (primaryBtn != 0) {
       setPrimaryButton(inflater.inflate(primaryBtn));
-      metrics.logSecondaryButtonInitialStateVisibility(
-          /* isVisible= */ true, /* isUsingXml= */ true);
+      metrics.logPrimaryButtonInitialStateVisibility(/* isVisible= */ true, /* isUsingXml= */ true);
     }
   }
 
+  /**
+   * Sets whether the down button is enabled. This method is only effective when Glif expressive is
+   * enabled.
+   *
+   * @param enable Whether the down button is enabled.
+   */
   public void setDownButtonEnabled(boolean enable) {
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
-      downButtonEnable = enable;
+      this.downButtonEnable = enable;
+    } else {
+      this.downButtonEnable = false;
     }
+  }
+
+  /**
+   * Returns whether the down button is enabled. This method is only effective when Glif expressive
+   * is enabled.
+   *
+   * @return Whether the down button is enabled. Otherwise, return false.
+   */
+  public boolean isDownButtonEnabled() {
+    if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
+      return downButtonEnable;
+    }
+    return false;
   }
 
   public void setFragmentInfo(@Nullable Fragment fragment) {
@@ -346,6 +417,12 @@ public class FooterBarMixin implements Mixin {
     if (secondaryButtonId != 0) {
       loggingObserver.log(
           new ButtonInflatedEvent(getSecondaryButtonView(), LoggingObserver.ButtonType.SECONDARY));
+      getSecondaryButton().setLoggingObserver(observer);
+    }
+    // Same for tertiary button.
+    if (tertiaryButtonId != 0) {
+      loggingObserver.log(
+          new ButtonInflatedEvent(getSecondaryButtonView(), LoggingObserver.ButtonType.TERTIARY));
       getSecondaryButton().setLoggingObserver(observer);
     }
   }
@@ -400,7 +477,9 @@ public class FooterBarMixin implements Mixin {
       // Ignore action since buttonContainer is null
       return;
     }
-    buttonContainer.setId(View.generateViewId());
+    if (buttonContainer.getId() == View.NO_ID) {
+      buttonContainer.setId(View.generateViewId());
+    }
     updateFooterBarPadding(
         buttonContainer,
         footerBarPaddingStart + windowInsetLeft,
@@ -570,8 +649,6 @@ public class FooterBarMixin implements Mixin {
     primaryButton = footerButton;
     primaryButtonPartnerConfigForTesting = footerButtonPartnerConfig;
     onFooterButtonInflated(button, footerBarPrimaryBackgroundColor);
-    onFooterButtonApplyPartnerResource(button, footerButtonPartnerConfig);
-    // TODO: b/364981299 - Use partner config to allow user to customize text color.
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
       boolean enabled = primaryButton.isEnabled();
       updateTextColorForButton(
@@ -581,6 +658,7 @@ public class FooterBarMixin implements Mixin {
               ? footerBarPrimaryButtonEnabledTextColor
               : footerBarPrimaryButtonDisabledTextColor);
     }
+    onFooterButtonApplyPartnerResource(button, footerButtonPartnerConfig);
     if (loggingObserver != null) {
       loggingObserver.log(
           new ButtonInflatedEvent(getPrimaryButtonView(), LoggingObserver.ButtonType.PRIMARY));
@@ -700,8 +778,6 @@ public class FooterBarMixin implements Mixin {
     secondaryButtonPartnerConfigForTesting = footerButtonPartnerConfig;
 
     onFooterButtonInflated(button, footerBarSecondaryBackgroundColor);
-    onFooterButtonApplyPartnerResource(button, footerButtonPartnerConfig);
-    // TODO: b/364981299 - Use partner config to allow user to customize text color.
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
       boolean enabled = secondaryButton.isEnabled();
       if (usePrimaryStyle) {
@@ -720,6 +796,7 @@ public class FooterBarMixin implements Mixin {
                 : footerBarSecondaryButtonDisabledTextColor);
       }
     }
+    onFooterButtonApplyPartnerResource(button, footerButtonPartnerConfig);
     if (loggingObserver != null) {
       loggingObserver.log(new ButtonInflatedEvent(button, LoggingObserver.ButtonType.SECONDARY));
       footerButton.setLoggingObserver(loggingObserver);
@@ -772,6 +849,7 @@ public class FooterBarMixin implements Mixin {
     }
 
     ensureOnMainThread("setTertiaryButton");
+    isTertiaryButtonInPrimaryStyle = usePrimaryStyle;
     ensureFooterInflated();
 
     // Setup button partner config
@@ -821,8 +899,6 @@ public class FooterBarMixin implements Mixin {
     tertiaryButton = footerButton;
     tertiaryButtonPartnerConfigForTesting = footerButtonPartnerConfig;
     onFooterButtonInflated(button, footerBarPrimaryBackgroundColor);
-    onFooterButtonApplyPartnerResource(button, footerButtonPartnerConfig);
-
     boolean enabled = tertiaryButton.isEnabled();
     if (usePrimaryStyle) {
       updateTextColorForButton(
@@ -838,6 +914,12 @@ public class FooterBarMixin implements Mixin {
           enabled
               ? footerBarSecondaryButtonEnabledTextColor
               : footerBarSecondaryButtonDisabledTextColor);
+    }
+    onFooterButtonApplyPartnerResource(button, footerButtonPartnerConfig);
+
+    if (loggingObserver != null) {
+      loggingObserver.log(new ButtonInflatedEvent(button, LoggingObserver.ButtonType.TERTIARY));
+      footerButton.setLoggingObserver(loggingObserver);
     }
 
     // Make sure the position of buttons are correctly and prevent tertiary button create twice or
@@ -915,6 +997,11 @@ public class FooterBarMixin implements Mixin {
             buttonContainer.getPaddingRight(),
             buttonContainer.getPaddingBottom());
       }
+      applyFocusRingDrawable(
+          tempSecondaryButton,
+          isSecondaryButtonInPrimaryStyle
+              ? footerBarPrimaryButtonEnabledTextColor
+              : footerBarSecondaryButtonEnabledTextColor);
       buttonContainer.addView(tempSecondaryButton);
     }
     if (!isFooterButtonAlignedEnd() && !PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
@@ -923,6 +1010,11 @@ public class FooterBarMixin implements Mixin {
 
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context) && tempTertiaryButton != null) {
       if (isBothButtons(tempPrimaryButton, tempSecondaryButton)) {
+        applyFocusRingDrawable(
+            tempTertiaryButton,
+            isTertiaryButtonInPrimaryStyle
+                ? footerBarPrimaryButtonEnabledTextColor
+                : footerBarSecondaryButtonEnabledTextColor);
         buttonContainer.addView(tempTertiaryButton);
       } else {
         LOG.atDebug("Cannot add tertiary button when primary or secondary button is null.");
@@ -930,6 +1022,7 @@ public class FooterBarMixin implements Mixin {
     }
 
     if (tempPrimaryButton != null) {
+      applyFocusRingDrawable(tempPrimaryButton, footerBarPrimaryButtonEnabledTextColor);
       buttonContainer.addView(tempPrimaryButton);
     }
 
@@ -937,9 +1030,60 @@ public class FooterBarMixin implements Mixin {
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
       setButtonWidthForExpressiveStyle();
     }
+
     if (VERSION.SDK_INT >= VERSION_CODES.LOLLIPOP) {
       buttonContainer.requestApplyInsets();
     }
+
+    if (forceFooterVisible && PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      forceFooterBarVisible();
+    }
+  }
+
+  private void addDummyView() {
+    if (!PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      return;
+    }
+    if (buttonContainer == null || buttonContainer.findViewWithTag(DUMMY_VIEW_TAG) != null) {
+      return;
+    }
+    Space dummyView = new Space(context);
+    dummyView.setTag(DUMMY_VIEW_TAG);
+
+    float minHeight = 0;
+    if (PartnerConfigHelper.get(context)
+        .isPartnerConfigAvailable(PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT)) {
+      minHeight =
+          PartnerConfigHelper.get(context)
+              .getDimension(context, PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT);
+    }
+    if (minHeight == 0) {
+      minHeight =
+          TypedValue.applyDimension(
+              TypedValue.COMPLEX_UNIT_DIP, 48, context.getResources().getDisplayMetrics());
+    }
+
+    // Add 4dp to account for the default inset/padding of a Material button in the footer bar.
+    float extraPadding =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            DEFAULT_EXTRA_PADDING_DP,
+            context.getResources().getDisplayMetrics());
+
+    dummyView.setLayoutParams(new LinearLayout.LayoutParams(0, (int) (minHeight + extraPadding)));
+    buttonContainer.addView(dummyView);
+  }
+
+  private void applyFocusRingDrawable(View view, int color) {
+    if (!PartnerConfigHelper.isSuwUseFocusRingEnabled(context)) {
+      return;
+    }
+
+    view.setForeground(
+        new FocusIndicatorDrawable.Builder(context)
+            .withColorInt(color)
+            .withCornerRadius(999)
+            .build());
   }
 
   private void setEvenlyWeightedButtons(
@@ -976,9 +1120,211 @@ public class FooterBarMixin implements Mixin {
     }
   }
 
+  private void setButtonStylesForDesktopLayout() {
+    buttonContainer.post(
+        () -> {
+          // The "More" button (down arrow) is a specialized UI state used for scroll-to-bottom
+          // functionality (RequireScrollMixin). It must remain centered in the footer.
+          // We check for it here because the Desktop Layout logic below overrides the
+          // footer gravity to END and applies custom horizontal padding (to account for
+          // the floating back button), which would break the centering of the down arrow.
+          // We also check this inside the post() block to handle race conditions where a
+          // layout update is scheduled before the down button is enabled but executes after.
+          if (isDownButtonEnabled()) {
+            buttonContainer.setVisibility(View.VISIBLE);
+            setDownButtonForExpressiveStyle();
+            return;
+          }
+
+          Button primaryButton = getPrimaryButtonView();
+          Button secondaryButton = getSecondaryButtonView();
+          Button tertiaryButton = getTertiaryButtonView();
+
+          boolean primaryVisible =
+              primaryButton != null && primaryButton.getVisibility() == View.VISIBLE;
+          boolean secondaryVisible =
+              secondaryButton != null && secondaryButton.getVisibility() == View.VISIBLE;
+          boolean tertiaryVisible =
+              tertiaryButton != null && tertiaryButton.getVisibility() == View.VISIBLE;
+
+          updateMiddleSpacing();
+
+          buttonContainer.setGravity(Gravity.END);
+
+          int backButtonWidthAndMargin = 0;
+          int backButtonId =
+              context
+                  .getResources()
+                  .getIdentifier(
+                      "sud_layout_floating_back_button_container", "id", context.getPackageName());
+          if (backButtonId != 0 && buttonContainer.getRootView() != null) {
+            View backButtonContainer = buttonContainer.getRootView().findViewById(backButtonId);
+            if (backButtonContainer != null
+                && backButtonContainer.getVisibility() == View.VISIBLE) {
+              backButtonWidthAndMargin = backButtonContainer.getMeasuredWidth();
+              if (backButtonContainer.getLayoutParams()
+                  instanceof ViewGroup.MarginLayoutParams mlp) {
+                backButtonWidthAndMargin += mlp.leftMargin + mlp.rightMargin;
+              }
+              // Elevate the back button so it receives clicks above the footer bar container.
+              elevateBackButton(backButtonContainer, buttonContainer);
+            }
+          }
+
+          int containerWidth =
+              buttonContainer.getMeasuredWidth() - windowInsetLeft - windowInsetRight;
+          updateFooterBarPadding(
+              buttonContainer,
+              footerBarPaddingStart + windowInsetLeft + backButtonWidthAndMargin,
+              footerBarPaddingTop,
+              footerBarPaddingEnd + windowInsetRight,
+              footerBarPaddingBottom);
+
+          int availableFooterBarWidth =
+              containerWidth
+                  - footerBarPaddingStart
+                  - footerBarPaddingEnd
+                  - backButtonWidthAndMargin;
+
+          ArrayList<Button> visibleButtons = new ArrayList<>();
+          if (primaryVisible) {
+            visibleButtons.add(primaryButton);
+          }
+          if (secondaryVisible) {
+            visibleButtons.add(secondaryButton);
+          }
+          if (tertiaryVisible) {
+            visibleButtons.add(tertiaryButton);
+          }
+
+          int totalRequiredWidth = 0;
+          for (Button button : visibleButtons) {
+            applyDesktopButtonBaseStyles(button);
+            button.measure(
+                View.MeasureSpec.makeMeasureSpec(availableFooterBarWidth, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.UNSPECIFIED);
+            totalRequiredWidth += button.getMeasuredWidth();
+          }
+
+          if (visibleButtons.size() > 1) {
+            totalRequiredWidth += (visibleButtons.size() - 1) * footerBarButtonMiddleSpacing;
+          }
+
+          boolean stack = totalRequiredWidth > availableFooterBarWidth;
+          buttonContainer.setOrientation(stack ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+
+          // Force stacking overrides so parent class doesn't do it later
+          if (buttonContainer instanceof ButtonBarLayout) {
+            ((ButtonBarLayout) buttonContainer).setStackedButtonForExpressiveStyle(false);
+          }
+
+          ArrayList<Button> orderedButtons = new ArrayList<>();
+          if (stack) {
+            // Stacked order: Primary, Tertiary, Secondary
+            if (primaryVisible) {
+              orderedButtons.add(primaryButton);
+            }
+            if (tertiaryVisible) {
+              orderedButtons.add(tertiaryButton);
+            }
+            if (secondaryVisible) {
+              orderedButtons.add(secondaryButton);
+            }
+          } else {
+            // Horizontal order: Secondary, Tertiary, Primary
+            if (secondaryVisible) {
+              orderedButtons.add(secondaryButton);
+            }
+            if (tertiaryVisible) {
+              orderedButtons.add(tertiaryButton);
+            }
+            if (primaryVisible) {
+              orderedButtons.add(primaryButton);
+            }
+          }
+
+          for (int i = 0; i < orderedButtons.size(); i++) {
+            Button button = orderedButtons.get(i);
+            buttonContainer.bringChildToFront(button);
+
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) button.getLayoutParams();
+
+            // Clear old margins that expressive might have set
+            lp.setMarginStart(0);
+            lp.setMarginEnd(0);
+            lp.topMargin = 0;
+            lp.bottomMargin = 0;
+            lp.leftMargin = 0;
+            lp.rightMargin = 0;
+
+            if (stack) {
+              if (i < orderedButtons.size() - 1) {
+                lp.bottomMargin = footerBarButtonMiddleSpacing;
+              }
+            } else {
+              if (i > 0) {
+                lp.setMarginStart(footerBarButtonMiddleSpacing);
+              }
+            }
+            button.setLayoutParams(lp);
+          }
+
+          if (containerVisibility != -1) {
+            buttonContainer.setVisibility(containerVisibility);
+          } else {
+            buttonContainer.setVisibility(View.VISIBLE);
+          }
+        });
+  }
+
+  private void applyDesktopButtonBaseStyles(Button button) {
+    if (button == null || button.getVisibility() != View.VISIBLE) {
+      return;
+    }
+
+    LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) button.getLayoutParams();
+    if (params == null) {
+      params =
+          new LinearLayout.LayoutParams(
+              ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+    params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+    params.weight = 0;
+
+    button.setLayoutParams(params);
+    button.setMinimumWidth(
+        context.getResources().getDimensionPixelSize(R.dimen.suc_desktop_footer_button_min_width));
+
+    float minHeight =
+        PartnerConfigHelper.get(context)
+            .getDimension(context, PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT);
+    if (minHeight > 0) {
+      button.setMinimumHeight(Math.round(minHeight));
+    }
+
+    if (button instanceof MaterialButton mb) {
+      mb.setInsetTop(0);
+      mb.setInsetBottom(0);
+    }
+  }
+
   // TODO: b/369285240 - Migrate setButtonWidthForExpressiveStyle of FooterBarMixin to
-  /** Sets button width for expressive style. */
+  /**
+   * Sets the footer button styles. This handles primary-on-top stacking for desktop layout,
+   * expressive layout widths, and the down button (scroll-to-bottom) state.
+   */
   public void setButtonWidthForExpressiveStyle() {
+    if (PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      setButtonStylesForDesktopLayout();
+      return;
+    }
+
+    if (!PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
+      return;
+    }
+
     buttonContainer.post(
         () -> {
           int containerWidth =
@@ -992,20 +1338,32 @@ public class FooterBarMixin implements Mixin {
           }
 
           updateMiddleSpacing();
+
+          // If the down button is enabled, the button container's padding is set in the
+          // setDownButtonForExpressiveStyle method. If the down button is disabled, the button
+          // container's padding is set to the initial state.
+          if (!downButtonEnable) {
+            updateFooterBarPadding(
+                buttonContainer,
+                footerBarPaddingStart + windowInsetLeft,
+                footerBarPaddingTop,
+                footerBarPaddingEnd + windowInsetRight,
+                footerBarPaddingBottom);
+          }
+
           // TODO: b/364981820 - Use partner config to allow user to customize button width.
           int availableFooterBarWidth =
               containerWidth
                   - footerBarPaddingStart
                   - footerBarPaddingEnd
-                  - footerBarButtonMiddleSpacing;
+                  - footerBarButtonMiddleSpacing
+                  - getLandMiddleHorizontalSpacing();
           int maxButtonWidth = availableFooterBarWidth / 2;
 
           if (isThreeButtons(primaryButton, secondaryButton, tertiaryButton)) {
             forceStackButtonInThreeButtonMode(
                 primaryButton, secondaryButton, tertiaryButton, availableFooterBarWidth);
           } else if (isBothButtons(primaryButton, secondaryButton)) {
-            LayoutParams primaryLayoutParams = (LayoutParams) primaryButton.getLayoutParams();
-            LayoutParams secondaryLayoutParams = (LayoutParams) secondaryButton.getLayoutParams();
             maxButtonWidth = availableFooterBarWidth / 2;
 
             boolean isButtonStacked =
@@ -1016,26 +1374,31 @@ public class FooterBarMixin implements Mixin {
               // When the button is not stacked, the buttons require to consider the margins for the
               // footer bar available width. The button margins might be set by default in the
               // Material button style.
+              LayoutParams primaryLayoutParams = (LayoutParams) primaryButton.getLayoutParams();
+              LayoutParams secondaryLayoutParams = (LayoutParams) secondaryButton.getLayoutParams();
               maxButtonWidth =
                   (availableFooterBarWidth
                           - primaryLayoutParams.getMarginStart()
                           - secondaryLayoutParams.getMarginEnd())
                       / 2;
-              if (primaryLayoutParams != null) {
-                primaryLayoutParams.width = maxButtonWidth;
-                primaryLayoutParams.setMarginStart(footerBarButtonMiddleSpacing / 2);
-                primaryButton.setLayoutParams(primaryLayoutParams);
-              }
-              if (secondaryLayoutParams != null) {
-                secondaryLayoutParams.width = maxButtonWidth;
-                secondaryLayoutParams.setMarginEnd(footerBarButtonMiddleSpacing / 2);
-                secondaryButton.setLayoutParams(secondaryLayoutParams);
-              }
+              setPrimaryButtonLayoutParams(
+                  primaryButton, maxButtonWidth, 0, Optional.of(footerBarButtonMiddleSpacing / 2));
+              setSecondaryButtonLayoutParams(
+                  secondaryButton,
+                  maxButtonWidth,
+                  0,
+                  Optional.of(footerBarButtonMiddleSpacing / 2));
             }
           } else if (isPrimaryButtonOnly(primaryButton, secondaryButton)) {
             LayoutParams primaryLayoutParams = (LayoutParams) primaryButton.getLayoutParams();
             if (primaryLayoutParams != null) {
-              primaryLayoutParams.width = availableFooterBarWidth;
+              // If the down button is enabled, the primary button width is set in the
+              // setDownButtonForExpressiveStyle method.
+              if (downButtonEnable) {
+                setDownButtonForExpressiveStyle();
+              } else {
+                primaryLayoutParams.width = availableFooterBarWidth;
+              }
               primaryButton.setLayoutParams(primaryLayoutParams);
             }
           } else if (isSecondaryOnly(primaryButton, secondaryButton)) {
@@ -1052,6 +1415,37 @@ public class FooterBarMixin implements Mixin {
         });
   }
 
+  /**
+   * Returns the middle horizontal spacing in landscape mode.
+   *
+   * <p>While the initial calculation works for the default Pixel configuration (where configured
+   * spacing equals the dimension), it fails with custom OEM settings. This function is necessary to
+   * identify the discrepancy between the configured value and the actual dimension, and then apply
+   * an adjustment to ensure the final result is accurate regardless of customization.
+   */
+  private int getLandMiddleHorizontalSpacing() {
+    boolean landMiddleHorizontalSpacingAvailable =
+        PartnerConfigHelper.get(context)
+            .isPartnerConfigAvailable(PartnerConfig.CONFIG_LAND_MIDDLE_HORIZONTAL_SPACING);
+    int configuredLandHorizontalSpacing =
+        (int)
+            PartnerConfigHelper.get(context)
+                .getDimension(context, PartnerConfig.CONFIG_LAND_MIDDLE_HORIZONTAL_SPACING);
+    boolean validLandMiddleHorizontalSpacing =
+        isTwoPaneLayout() && landMiddleHorizontalSpacingAvailable;
+    LOG.atInfo(
+        String.format(
+            Locale.US,
+            "validLandMiddleHorizontalSpacing: %s, configuredLandHorizontalSpacing: %d,"
+                + " landMiddleHorizontalSpacing: %d",
+            validLandMiddleHorizontalSpacing,
+            configuredLandHorizontalSpacing,
+            landMiddleHorizontalSpacing));
+    return validLandMiddleHorizontalSpacing
+        ? (configuredLandHorizontalSpacing - landMiddleHorizontalSpacing) / 2
+        : 0;
+  }
+
   private void updateMiddleSpacing() {
     boolean partnerConfigAvailable =
         PartnerConfigHelper.get(context)
@@ -1066,12 +1460,20 @@ public class FooterBarMixin implements Mixin {
 
   /** Sets down button for expressive style. */
   public void setDownButtonForExpressiveStyle() {
+    Button downButton = getPrimaryButtonView();
+    if (downButton == null) {
+      LOG.atDebug("Primary button is null when setting down button for expressive style, skip.");
+      return;
+    }
     downButtonEnable = true;
+
+    // Immediately apply the core Down Button size style to minimize visual glitch
+    setDownButtonStyle(downButton);
+
     buttonContainer.post(
         () -> {
           int containerWidth =
               buttonContainer.getMeasuredWidth() - windowInsetLeft - windowInsetRight;
-          setDownButtonStyle(getPrimaryButtonView());
           if (!isTwoPaneLayout()) {
             buttonContainer.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
           } else {
@@ -1081,7 +1483,6 @@ public class FooterBarMixin implements Mixin {
                 context
                     .getResources()
                     .getDimensionPixelSize(R.dimen.suc_glif_expressive_down_button_width);
-            Button downButton = getPrimaryButtonView();
             LinearLayout.LayoutParams layoutParams =
                 (LinearLayout.LayoutParams) downButton.getLayoutParams();
             // Set padding for the button container to center the down button in two pane mode, it
@@ -1107,8 +1508,6 @@ public class FooterBarMixin implements Mixin {
       Button secondaryButton,
       float maxButtonWidth,
       int availableFooterBarWidth) {
-    LayoutParams primaryLayoutParams = (LayoutParams) primaryButton.getLayoutParams();
-    LayoutParams secondaryLayoutParams = (LayoutParams) secondaryButton.getLayoutParams();
 
     String primaryText = primaryButton.getText().toString();
     Paint primaryTextPaint = new Paint();
@@ -1160,28 +1559,27 @@ public class FooterBarMixin implements Mixin {
         updateStackMiddleSpacing();
         buttonBarLayout.setStackedButtonForExpressiveStyle(true);
         int stackButtonMiddleSpacing = footerBarButtonStackMiddleSpacing / 2;
-        secondaryLayoutParams.width = availableFooterBarWidth;
-        secondaryLayoutParams.topMargin = stackButtonMiddleSpacing;
-        secondaryButton.setLayoutParams(secondaryLayoutParams);
 
-        primaryLayoutParams.width = availableFooterBarWidth;
-        primaryLayoutParams.bottomMargin = stackButtonMiddleSpacing;
-        primaryButton.setLayoutParams(primaryLayoutParams);
+        setPrimaryButtonLayoutParams(
+            primaryButton, availableFooterBarWidth, stackButtonMiddleSpacing, Optional.empty());
+        setSecondaryButtonLayoutParams(
+            secondaryButton, availableFooterBarWidth, stackButtonMiddleSpacing, Optional.empty());
         return true;
       }
     } else {
       // Button is not stacked, we need to set the button width and margin to be side by side.
       if (buttonContainer instanceof ButtonBarLayout buttonBarLayout) {
         buttonBarLayout.setStackedButtonForExpressiveStyle(false);
-        primaryLayoutParams.width = availableFooterBarWidth;
-        primaryLayoutParams.setMarginStart(footerBarButtonMiddleSpacing / 2);
-        primaryLayoutParams.bottomMargin = 0;
-        primaryButton.setLayoutParams(primaryLayoutParams);
-
-        secondaryLayoutParams.width = availableFooterBarWidth;
-        secondaryLayoutParams.setMarginEnd(footerBarButtonMiddleSpacing / 2);
-        secondaryLayoutParams.topMargin = 0;
-        secondaryButton.setLayoutParams(secondaryLayoutParams);
+        setPrimaryButtonLayoutParams(
+            primaryButton,
+            availableFooterBarWidth,
+            0,
+            Optional.of(footerBarButtonMiddleSpacing / 2));
+        setSecondaryButtonLayoutParams(
+            secondaryButton,
+            availableFooterBarWidth,
+            0,
+            Optional.of(footerBarButtonMiddleSpacing / 2));
       }
     }
     return false;
@@ -1199,33 +1597,88 @@ public class FooterBarMixin implements Mixin {
     }
   }
 
-  // TODO: b/400831621 -  Consider to combine this method to #stackButtonIfTextOverFlow
-  private void forceStackButtonInThreeButtonMode(
+  @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+  void forceStackButtonInThreeButtonMode(
       Button primaryButton,
       Button secondaryButton,
       Button tertiaryButton,
       int availableFooterBarWidth) {
-
-    LayoutParams primaryLayoutParams = (LayoutParams) primaryButton.getLayoutParams();
-    LayoutParams secondaryLayoutParams = (LayoutParams) secondaryButton.getLayoutParams();
-    LayoutParams tertiaryLayoutParams = (LayoutParams) tertiaryButton.getLayoutParams();
-
     if (buttonContainer instanceof ButtonBarLayout buttonBarLayout) {
+      updateStackMiddleSpacing();
       buttonBarLayout.setStackedButtonForExpressiveStyle(true);
       int stackButtonMiddleSpacing = footerBarButtonStackMiddleSpacing / 2;
-      secondaryLayoutParams.width = availableFooterBarWidth;
-      secondaryLayoutParams.topMargin = stackButtonMiddleSpacing;
-      secondaryButton.setLayoutParams(secondaryLayoutParams);
 
-      tertiaryLayoutParams.width = availableFooterBarWidth;
-      tertiaryLayoutParams.topMargin = stackButtonMiddleSpacing;
-      tertiaryLayoutParams.bottomMargin = stackButtonMiddleSpacing;
-      tertiaryButton.setLayoutParams(tertiaryLayoutParams);
-
-      primaryLayoutParams.width = availableFooterBarWidth;
-      primaryLayoutParams.bottomMargin = stackButtonMiddleSpacing;
-      primaryButton.setLayoutParams(primaryLayoutParams);
+      setPrimaryButtonLayoutParams(
+          primaryButton, availableFooterBarWidth, stackButtonMiddleSpacing, Optional.empty());
+      setSecondaryButtonLayoutParams(
+          secondaryButton, availableFooterBarWidth, stackButtonMiddleSpacing, Optional.empty());
+      setTertiaryButtonLayoutParams(
+          tertiaryButton, availableFooterBarWidth, stackButtonMiddleSpacing);
     }
+  }
+
+  /**
+   * Sets the layout parameters for the primary button.
+   *
+   * <p>Primary button is only used in both stacked and unstacked button mode.
+   *
+   * @param primaryButton The primary button.
+   * @param availableFooterBarWidth The available width for the footer bar.
+   * @param stackedMiddleSpacing The middle spacing between buttons when the buttons are stacked.
+   * @param marginStart The margin start of the primary button. It can be used to set the middle
+   *     spacing between the buttons when the buttons are unstacked.
+   */
+  private void setPrimaryButtonLayoutParams(
+      Button primaryButton,
+      int availableFooterBarWidth,
+      int stackedMiddleSpacing,
+      Optional<Integer> marginStart) {
+    LayoutParams primaryLayoutParams = (LayoutParams) primaryButton.getLayoutParams();
+    primaryLayoutParams.width = availableFooterBarWidth;
+    primaryLayoutParams.bottomMargin = stackedMiddleSpacing;
+    marginStart.ifPresent(primaryLayoutParams::setMarginStart);
+    primaryButton.setLayoutParams(primaryLayoutParams);
+  }
+
+  /**
+   * Sets the layout parameters for the secondary button.
+   *
+   * <p>Secondary button is only used in both stacked and unstacked button mode.
+   *
+   * @param secondaryButton The secondary button.
+   * @param availableFooterBarWidth The available width for the footer bar.
+   * @param stackedMiddleSpacing The middle spacing between buttons when the buttons are stacked.
+   * @param marginEnd The margin end of the secondary button. It can be used to set the middle
+   *     spacing between the buttons when the buttons are unstacked.
+   */
+  private void setSecondaryButtonLayoutParams(
+      Button secondaryButton,
+      int availableFooterBarWidth,
+      int stackedMiddleSpacing,
+      Optional<Integer> marginEnd) {
+    LayoutParams secondaryLayoutParams = (LayoutParams) secondaryButton.getLayoutParams();
+    secondaryLayoutParams.width = availableFooterBarWidth;
+    secondaryLayoutParams.topMargin = stackedMiddleSpacing;
+    marginEnd.ifPresent(secondaryLayoutParams::setMarginEnd);
+    secondaryButton.setLayoutParams(secondaryLayoutParams);
+  }
+
+  /**
+   * Sets the layout parameters for the tertiary button.
+   *
+   * <p>Tertiary button is only used in stacked button mode.
+   *
+   * @param tertiaryButton The tertiary button.
+   * @param availableFooterBarWidth The available width for the footer bar.
+   * @param stackedMiddleSpacing The middle spacing between buttons when the buttons are stacked.
+   */
+  private void setTertiaryButtonLayoutParams(
+      Button tertiaryButton, int availableFooterBarWidth, int stackedMiddleSpacing) {
+    LayoutParams tertiaryLayoutParams = (LayoutParams) tertiaryButton.getLayoutParams();
+    tertiaryLayoutParams.width = availableFooterBarWidth;
+    tertiaryLayoutParams.topMargin = stackedMiddleSpacing;
+    tertiaryLayoutParams.bottomMargin = stackedMiddleSpacing;
+    tertiaryButton.setLayoutParams(tertiaryLayoutParams);
   }
 
   private boolean isTwoPaneLayout() {
@@ -1288,7 +1741,14 @@ public class FooterBarMixin implements Mixin {
     if (button != null) {
       LinearLayout.LayoutParams layoutParams = (LinearLayout.LayoutParams) button.getLayoutParams();
       layoutParams.width = width;
-      layoutParams.height = height;
+      if (PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+        float minHeight =
+            PartnerConfigHelper.get(context)
+                .getDimension(context, PartnerConfig.CONFIG_FOOTER_BUTTON_MIN_HEIGHT);
+        layoutParams.height = minHeight > 0 ? Math.round(minHeight) : height;
+      } else {
+        layoutParams.height = height;
+      }
       button.setLayoutParams(layoutParams);
     }
     setDownButtonRadius(button);
@@ -1396,18 +1856,44 @@ public class FooterBarMixin implements Mixin {
     boolean secondaryVisible =
         secondaryButton != null && secondaryButton.getVisibility() == View.VISIBLE;
 
+    boolean shouldForceVisible =
+        forceFooterVisible && PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context);
     if (buttonContainer != null) {
       buttonContainer.setVisibility(
-          primaryVisible || secondaryVisible
+          primaryVisible || secondaryVisible || shouldForceVisible
               ? View.VISIBLE
               : removeFooterBarWhenEmpty ? View.GONE : View.INVISIBLE);
     }
   }
 
+  /**
+   * Forces the footer bar to be inflated and visible. This is useful for desktop layouts where the
+   * footer bar space is needed to avoid overlapping with the back button, even if there are no
+   * footer buttons explicitly set.
+   */
+  public void forceFooterBarVisible() {
+    if (!PartnerConfigHelper.isSuwUseDesktopLayoutEnabled(context)) {
+      return;
+    }
+    ensureFooterInflated();
+    forceFooterVisible = true;
+
+    View dummyView = buttonContainer.findViewWithTag(DUMMY_VIEW_TAG);
+    if (hasVisibleButtons()) {
+      if (dummyView != null) {
+        buttonContainer.removeView(dummyView);
+      }
+    } else {
+      if (dummyView == null) {
+        addDummyView();
+      }
+    }
+    autoSetButtonBarVisibility();
+  }
+
   /** Returns the visibility status for this footer bar. */
-  @VisibleForTesting
   public int getVisibility() {
-    return buttonContainer.getVisibility();
+    return buttonContainer == null ? View.GONE : buttonContainer.getVisibility();
   }
 
   /**
@@ -1436,7 +1922,11 @@ public class FooterBarMixin implements Mixin {
 
     // apply initial configuration into button view.
     button.setText(footerButton.getText());
-    button.setOnClickListener(footerButton);
+    button.setOnClickListener(
+        v -> {
+          logButtonClickMetrics(v);
+          footerButton.onClick(v);
+        });
     button.setVisibility(footerButton.getVisibility());
     button.setEnabled(footerButton.isEnabled());
     if (buttonImpl instanceof MaterialFooterActionButton) {
@@ -1448,6 +1938,19 @@ public class FooterBarMixin implements Mixin {
     }
     footerButton.setOnButtonEventListener(createButtonEventListener(button.getId()));
     return buttonImpl;
+  }
+
+  private void logButtonClickMetrics(View v) {
+    if (v.getId() == primaryButtonId) {
+      LOG.atInfo("Primary button is clicked.");
+      metrics.addButtonClicked(FooterBarMixinMetrics.BUTTON_TYPE_PRIMARY);
+    } else if (v.getId() == secondaryButtonId) {
+      LOG.atInfo("Secondary button is clicked.");
+      metrics.addButtonClicked(FooterBarMixinMetrics.BUTTON_TYPE_SECONDARY);
+    } else if (v.getId() == tertiaryButtonId) {
+      LOG.atInfo("Tertiary button is clicked.");
+      metrics.addButtonClicked(FooterBarMixinMetrics.BUTTON_TYPE_TERTIARY);
+    }
   }
 
   // TODO: Make sure customize attributes in theme can be applied during setup flow.
@@ -1531,12 +2034,12 @@ public class FooterBarMixin implements Mixin {
   }
 
   private void updateFooterBarPadding(
-      LinearLayout buttonContainer, int left, int top, int right, int bottom) {
+      LinearLayout buttonContainer, int start, int top, int end, int bottom) {
     if (buttonContainer == null) {
       // Ignore action since buttonContainer is null
       return;
     }
-    buttonContainer.setPaddingRelative(left, top, right, bottom);
+    buttonContainer.setPaddingRelative(start, top, end, bottom);
 
     if (PartnerConfigHelper.isGlifExpressiveEnabled(context)) {
       // Adjust footer bar padding to account for the navigation bar, ensuring it extends to the
@@ -1569,12 +2072,24 @@ public class FooterBarMixin implements Mixin {
         /* isVisible= */ isSecondaryButtonVisible(), /* isUsingXml= */ false);
     metrics.logTertiaryButtonInitialStateVisibility(
         /* isVisible= */ isTertiaryButtonVisible(), /* isUsingXml= */ false);
+
+    if (buttonContainer != null) {
+      buttonContainer
+          .getViewTreeObserver()
+          .addOnWindowFocusChangeListener(windowFocusChangeListener);
+    }
   }
 
   /** Uses for notify mixin the view already detached from window. */
   public void onDetachedFromWindow() {
     metrics.updateButtonVisibility(
         isPrimaryButtonVisible(), isSecondaryButtonVisible(), isTertiaryButtonVisible());
+
+    if (buttonContainer != null) {
+      buttonContainer
+          .getViewTreeObserver()
+          .removeOnWindowFocusChangeListener(windowFocusChangeListener);
+    }
   }
 
   /**
@@ -1628,6 +2143,189 @@ public class FooterBarMixin implements Mixin {
       FooterButtonStyleUtils.updateButtonTextEnabledColor(button, color);
     } else {
       FooterButtonStyleUtils.updateButtonTextDisabledColor(button, color);
+    }
+  }
+
+  /**
+   * Updates the footer bar visibility based on the IME visibility state.
+   *
+   * @param insets The current window insets.
+   */
+  @RequiresApi(VERSION_CODES.R)
+  public void updateFooterBarVisibilityWhenImeVisible(WindowInsets insets) {
+    boolean hideFooterBarWhenImeShown = false;
+    PartnerConfigHelper partnerConfigHelper = PartnerConfigHelper.get(context);
+    if (partnerConfigHelper.isPartnerConfigAvailable(
+        PartnerConfig.CONFIG_FOOTER_BAR_HIDE_WHEN_IME_SHOWN)) {
+      hideFooterBarWhenImeShown =
+          PartnerConfigHelper.get(context)
+              .getBoolean(context, PartnerConfig.CONFIG_FOOTER_BAR_HIDE_WHEN_IME_SHOWN, false);
+    }
+
+    if (!hideFooterBarWhenImeShown || buttonContainer == null) {
+      return;
+    }
+
+    boolean imeVisibleNow =
+        WindowInsetsCompat.toWindowInsetsCompat(insets, buttonContainer)
+            .isVisible(WindowInsetsCompat.Type.ime());
+
+    // If the buttonContainer is a ButtonBarLayout, we need to set the onVisibilityChangeListener
+    // to update the originalFooterVisibility.
+    setupFooterBarGuard();
+
+    if (imeVisibleNow) {
+      if (!footerBarHiddenByIme) {
+        if (buttonContainer.getVisibility() != View.GONE) {
+          originalFooterVisibility = buttonContainer.getVisibility();
+        }
+        footerBarHiddenByIme = true;
+        buttonContainer.setVisibility(View.GONE);
+      }
+
+      // Ensure the footer bar is hidden to prevent race condition.
+      ensureFooterBarGuard();
+    } else {
+      if (footerBarHiddenByIme) {
+        footerBarHiddenByIme = false;
+        // Set back to the original footer visibility.
+        LOG.atInfo("Restoring FooterBar visibility to original state: " + originalFooterVisibility);
+        buttonContainer.setVisibility(originalFooterVisibility);
+      }
+
+      if (buttonContainer.getVisibility() == View.VISIBLE) {
+        if (isDownButtonEnabled()) {
+          setDownButtonForExpressiveStyle();
+        } else {
+          setButtonWidthForExpressiveStyle();
+        }
+      }
+    }
+  }
+
+  /**
+   * A guard to update the originalFooterVisibility when the footer bar is hidden by the IME. The
+   * scenario is when the footer bar is hidden and the client set the visibility of the footer bar
+   * to VISIBLE or INVISIBLE, then the guard will update the originalFooterVisibility to the
+   * visibility of the footer bar that client set and keep setting the footer bar to GONE. Once IME
+   * is dismissed, the footer bar will be set back to the original footer visibility.
+   */
+  private void setupFooterBarGuard() {
+    if (buttonContainer == null) {
+      return;
+    }
+
+    if (buttonContainer instanceof ButtonBarLayout) {
+      ((ButtonBarLayout) buttonContainer)
+          .setOnVisibilityChangeListener(
+              visibility -> {
+                // Post the IME check to the end of the current UI thread cycle.
+                // This is necessary because when onApplyWindowInsets updates footer visibility,
+                // it can trigger this listener before getRootWindowInsets() reflects the latest IME
+                // state.
+                // Delaying the check ensures we get the most up-to-date WindowInsets.
+                buttonContainer.post(
+                    () -> {
+                      boolean isImeReallyVisible = false;
+                      WindowInsets insets = buttonContainer.getRootWindowInsets();
+                      if (insets != null) {
+                        isImeReallyVisible =
+                            WindowInsetsCompat.toWindowInsetsCompat(insets, buttonContainer)
+                                .isVisible(WindowInsetsCompat.Type.ime());
+                      }
+                      if (!footerBarHiddenByIme) {
+                        // Only update originalFooterVisibility if the footer's visibility is not
+                        // currently being managed due to the IME.
+                        originalFooterVisibility = visibility;
+                      }
+
+                      // If IME is up, ensure the FooterBar remains GONE, regardless of what
+                      // triggered the visibility change.
+                      if (isImeReallyVisible && buttonContainer.getVisibility() != View.GONE) {
+                        LOG.atInfo(
+                            "OnVisibilityChangeListener: FooterBar visibility is "
+                                + visibility
+                                + " but IME is visible. Forcing GONE.");
+                        buttonContainer.setVisibility(View.GONE);
+                      }
+                    });
+              });
+    }
+  }
+
+  /**
+   * A guard to ensure the footer bar is hidden when the IME is visible. This is necessary to
+   * prevent race conditions where the footer bar is not hidden when the IME is visible. This guard
+   * will keep setting the footer bar to GONE until the IME is dismissed.
+   */
+  public void ensureFooterBarGuard() {
+    if (buttonContainer == null || imeVisibilityGuard != null) {
+      return;
+    }
+
+    imeVisibilityGuard =
+        new ViewTreeObserver.OnPreDrawListener() {
+          @Override
+          public boolean onPreDraw() {
+            if (footerBarHiddenByIme) {
+              // If the keyboard is detected to be showing, and someone (like a Mixin) has set the
+              // Footer to be visible
+              if (buttonContainer.getVisibility() != View.GONE) {
+                buttonContainer.setVisibility(View.GONE); // Force to hide the footer bar
+                // Trigger a full inset dispatch sequence from the root to ensure sibling views
+                // (e.g., content ScrollView) resize correctly during the upcoming relayout pass.
+                // This prevents the IME from overlapping focused elements inside the ScrollView
+                // during rapid activity recreation scenarios.
+                if (buttonContainer.getRootView() != null) {
+                  buttonContainer.getRootView().requestApplyInsets();
+                } else {
+                  buttonContainer.requestApplyInsets();
+                }
+                return false; // Cancel the current frame draw to force layout to eliminate flicker.
+              }
+            } else {
+              // The keyboard is dismissed, remove the guard.
+              if (buttonContainer.getViewTreeObserver().isAlive()) {
+                buttonContainer.getViewTreeObserver().removeOnPreDrawListener(this);
+              }
+              imeVisibilityGuard = null;
+            }
+            return true;
+          }
+        };
+    buttonContainer.getViewTreeObserver().addOnPreDrawListener(imeVisibilityGuard);
+  }
+
+  @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+  public int getOriginalFooterVisibility() {
+    return originalFooterVisibility;
+  }
+
+  @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+  public boolean isFooterBarHiddenByIme() {
+    return footerBarHiddenByIme;
+  }
+
+  /**
+   * Elevates the back button container to ensure it is drawn on top of the footer bar container.
+   *
+   * @param backButtonContainer The container of the floating back button.
+   * @param footerBarContainer The container of the footer bar.
+   */
+  public static void elevateBackButton(View backButtonContainer, View footerBarContainer) {
+    if (backButtonContainer == null || footerBarContainer == null) {
+      return;
+    }
+    if (backButtonContainer.getElevation() != footerBarContainer.getElevation() + 1f) {
+      backButtonContainer.setElevation(footerBarContainer.getElevation() + 1f);
+    }
+    if (backButtonContainer.getTranslationZ() != footerBarContainer.getTranslationZ() + 1f) {
+      backButtonContainer.setTranslationZ(footerBarContainer.getTranslationZ() + 1f);
+    }
+    if (backButtonContainer.getParent() instanceof ViewGroup parent) {
+      if (parent.indexOfChild(backButtonContainer) != parent.getChildCount() - 1) {
+        backButtonContainer.bringToFront();
+      }
     }
   }
 }
