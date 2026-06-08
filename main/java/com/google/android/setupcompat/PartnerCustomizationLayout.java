@@ -90,6 +90,10 @@ public class PartnerCustomizationLayout extends TemplateLayout {
 
   private int footerBarPaddingBottom;
 
+  private boolean hasAdjustedPadding = false;
+  private int initialPaddingBottom = 0;
+  private int initialViewPaddingBottom = 0;
+
   @CanIgnoreReturnValue
   public PartnerCustomizationLayout(Context context) {
     this(context, 0, 0);
@@ -540,6 +544,7 @@ public class PartnerCustomizationLayout extends TemplateLayout {
         FooterBarMixin footerBarMixin = getMixin(FooterBarMixin.class);
         LinearLayout buttonContainer = footerBarMixin.getButtonContainer();
         View view = findViewById(R.id.suc_layout_status);
+        View intrinsicSizeView = findViewById(R.id.suc_intrinsic_size_layout);
         if (PartnerConfigHelper.get(getContext())
             .isPartnerConfigAvailable(PartnerConfig.CONFIG_FOOTER_BUTTON_PADDING_BOTTOM)) {
             footerBarPaddingBottom =
@@ -553,21 +558,15 @@ public class PartnerCustomizationLayout extends TemplateLayout {
             && footerBarMixin.getButtonContainer().getVisibility() != View.GONE) {
           // Adjust footer bar padding to account for the navigation bar, ensuring
           // it extends to the bottom of the screen and with proper bottom padding.
-          buttonContainer.setPadding(
-              buttonContainer.getPaddingLeft(),
-              buttonContainer.getPaddingTop(),
-              buttonContainer.getPaddingRight(),
-              footerBarPaddingBottom + insets.getSystemWindowInsetBottom());
-          View intrinsicSizeView = findViewById(R.id.suc_intrinsic_size_layout);
+          setPaddingBottom(
+              buttonContainer, footerBarPaddingBottom + insets.getSystemWindowInsetBottom());
           if (intrinsicSizeView != null) {
-            intrinsicSizeView.setPadding(
-                intrinsicSizeView.getPaddingLeft(),
-                intrinsicSizeView.getPaddingTop(),
-                intrinsicSizeView.getPaddingRight(),
-                0);
+            setPaddingBottom(intrinsicSizeView, 0);
           }
-          view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), 0);
+          setPaddingBottom(view, 0);
         } else {
+          View targetView = (intrinsicSizeView != null) ? intrinsicSizeView : view;
+
           if (insets.getSystemWindowInsetBottom() > 0) {
             /*
              * When no footer bar is visible, we handle the bottom inset differently depending on the
@@ -575,28 +574,33 @@ public class PartnerCustomizationLayout extends TemplateLayout {
              * content card up from the navigation bar. In 3-button navigation mode or simple mode in landscape (where bottom inset == 0), we do NOT add any
              * padding. This allows the content to extend to the bottom of the screen.
              */
-            View intrinsicSizeView = findViewById(R.id.suc_intrinsic_size_layout);
-            if (intrinsicSizeView != null) {
-              LOG.atDebug("intrinsicSizeView is not null");
-              intrinsicSizeView.setPadding(
-                  intrinsicSizeView.getPaddingLeft(),
-                  intrinsicSizeView.getPaddingTop(),
-                  intrinsicSizeView.getPaddingRight(),
-                  footerBarPaddingBottom + insets.getSystemWindowInsetBottom());
-              view.setPadding(
-                  view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), 0);
-            } else {
-              LOG.atDebug("intrinsicSizeView is null");
-              view.setPadding(
-                  view.getPaddingLeft(),
-                  view.getPaddingTop(),
-                  view.getPaddingRight(),
-                  footerBarPaddingBottom + insets.getSystemWindowInsetBottom());
+            if (!hasAdjustedPadding) {
+              initialPaddingBottom = targetView.getPaddingBottom();
+              initialViewPaddingBottom = view.getPaddingBottom();
+              hasAdjustedPadding = true;
             }
+            setPaddingBottom(
+                targetView, footerBarPaddingBottom + insets.getSystemWindowInsetBottom());
+            if (intrinsicSizeView != null) {
+              setPaddingBottom(view, 0);
+            }
+          } else if (hasAdjustedPadding) {
+            // When the bottom inset drops to 0 (e.g., keyboard dismisses), restore the view's
+            // initial padding so the content can correctly extend back to the bottom of the screen.
+            setPaddingBottom(targetView, initialPaddingBottom);
+            if (intrinsicSizeView != null) {
+              setPaddingBottom(view, initialViewPaddingBottom);
+            }
+            hasAdjustedPadding = false;
           }
         }
       }
     }
     return super.onApplyWindowInsets(insets);
+  }
+
+  private static void setPaddingBottom(View view, int paddingBottom) {
+    view.setPadding(
+        view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), paddingBottom);
   }
 }
