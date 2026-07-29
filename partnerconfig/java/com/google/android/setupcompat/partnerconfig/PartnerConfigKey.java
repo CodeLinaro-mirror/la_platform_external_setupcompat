@@ -166,7 +166,8 @@ import java.lang.annotation.RetentionPolicy;
   PartnerConfigKey.KEY_CARD_VIEW_SELECTED_RADIUS,
   PartnerConfigKey.KEY_ASSISTIVE_OPTIONS_PACKAGE_NAME,
   PartnerConfigKey.KEY_ASSISTIVE_OPTIONS_ACTIVITY_NAME,
-  PartnerConfigKey.KEY_IS_REFINED_LAYOUT_ENABLED,
+  PartnerConfigKey.KEY_MORE_BUTTON_ICON,
+  PartnerConfigKey.KEY_BACK_BUTTON_ICON,
 })
 // TODO: can be removed and always reference PartnerConfig.getResourceName()?
 @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
@@ -634,6 +635,9 @@ public @interface PartnerConfigKey {
   // The activity name of assistive options.
   String KEY_ASSISTIVE_OPTIONS_ACTIVITY_NAME = "assistive_options_activity_name";
 
-  // The flag to track if refined layout optimization is enabled.
-  String KEY_IS_REFINED_LAYOUT_ENABLED = "sud_setup_design_is_refined_layout_enabled";
+  // The icon for more button
+  String KEY_MORE_BUTTON_ICON = "setup_design_more_button_icon";
+
+  // The icon for back button
+  String KEY_BACK_BUTTON_ICON = "setup_design_back_button_icon";
 }

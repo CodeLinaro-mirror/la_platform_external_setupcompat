@@ -1410,9 +1410,59 @@ public class FooterBarMixin implements Mixin {
           } else {
             LOG.atInfo("There are no button visible in the footer bar.");
           }
+          // Re-apply the footer button height. The width recomputation above is also invoked on
+          // orientation change, when the scroll-to-bottom down button reverts to the primary
+          // button, and when the secondary button becomes visible. Without re-applying, a button
+          // can keep a fixed height left over from the down button state, or fall back to the
+          // non-expressive default height, which makes the primary and secondary buttons different
+          // heights. The down button owns its own height, so it is skipped here.
+          if (!downButtonEnable) {
+            reapplyFooterButtonMinHeightForExpressiveStyle(primaryButton);
+            reapplyFooterButtonMinHeightForExpressiveStyle(secondaryButton);
+            reapplyFooterButtonMinHeightForExpressiveStyle(tertiaryButton);
+          }
+
           // Set back the button container visibility to its original state.
           buttonContainer.setVisibility(containerVisibility);
         });
+  }
+
+  /**
+   * Re-applies the footer button min height to a normal (non-down) footer button in the glif
+   * expressive style.
+   *
+   * <p>The expressive footer layout is recomputed on events such as orientation change, the
+   * scroll-to-bottom down button reverting to a normal primary button, and the secondary button
+   * becoming visible. Without re-applying, a button can keep a fixed height left over from the down
+   * button state, or fall back to the non-expressive default height (e.g. 48dp), which makes the
+   * primary and secondary buttons different heights. Re-applying keeps every footer button at the
+   * expressive footer button height (e.g. 56dp).
+   *
+   * <p>The min height is read from the current theme attribute {@code sucFooterBarButtonMinHeight}
+   * (which the expressive theme maps to {@code sud_glif_expressive_footer_button_min_height} =
+   * 56dp), matching what the button style applies at inflation. The partner config ({@code
+   * CONFIG_FOOTER_BUTTON_MIN_HEIGHT}) is intentionally NOT used here, because it can resolve to the
+   * non-expressive default height (e.g. 48dp) and would shrink the expressive footer buttons.
+   */
+  private void reapplyFooterButtonMinHeightForExpressiveStyle(@Nullable Button button) {
+    if (button == null || button.getVisibility() != View.VISIBLE) {
+      return;
+    }
+    // Reset any fixed height (e.g. the down button height) so the button height is driven by its
+    // min height again.
+    LinearLayout.LayoutParams layoutParams = (LinearLayout.LayoutParams) button.getLayoutParams();
+    if (layoutParams != null && layoutParams.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+      layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+      button.setLayoutParams(layoutParams);
+    }
+    TypedArray a =
+        context.getTheme().obtainStyledAttributes(new int[] {R.attr.sucFooterBarButtonMinHeight});
+    int minHeight = a.getDimensionPixelSize(0, 0);
+    a.recycle();
+    if (minHeight > 0) {
+      button.setMinimumHeight(minHeight);
+      button.setMinHeight(minHeight);
+    }
   }
 
   /**
@@ -1424,26 +1474,39 @@ public class FooterBarMixin implements Mixin {
    * an adjustment to ensure the final result is accurate regardless of customization.
    */
   private int getLandMiddleHorizontalSpacing() {
-    boolean landMiddleHorizontalSpacingAvailable =
-        PartnerConfigHelper.get(context)
-            .isPartnerConfigAvailable(PartnerConfig.CONFIG_LAND_MIDDLE_HORIZONTAL_SPACING);
-    int configuredLandHorizontalSpacing =
-        (int)
-            PartnerConfigHelper.get(context)
-                .getDimension(context, PartnerConfig.CONFIG_LAND_MIDDLE_HORIZONTAL_SPACING);
-    boolean validLandMiddleHorizontalSpacing =
-        isTwoPaneLayout() && landMiddleHorizontalSpacingAvailable;
+    if (!isTwoPaneLayout()) {
+      return 0;
+    }
+
+    PartnerConfigHelper configHelper = PartnerConfigHelper.get(context);
+    boolean hasCustomSpacing =
+        configHelper.isPartnerConfigAvailable(PartnerConfig.CONFIG_LAND_MIDDLE_HORIZONTAL_SPACING);
+    boolean hasCustomPadding =
+        configHelper.isPartnerConfigAvailable(PartnerConfig.CONFIG_FOOTER_BAR_PADDING_START)
+            || configHelper.isPartnerConfigAvailable(PartnerConfig.CONFIG_FOOTER_BAR_PADDING_END);
+
+    // If the OEM has explicitly overridden the footer bar padding, we assume they have fully
+    // handled the alignment themselves. Applying the spacing adjustment here would result in
+    // over-compensation.
+    boolean shouldApplyAdjustment = hasCustomSpacing && !hasCustomPadding;
+
+    int configuredSpacing =
+        hasCustomSpacing
+            ? (int)
+                configHelper.getDimension(
+                    context, PartnerConfig.CONFIG_LAND_MIDDLE_HORIZONTAL_SPACING)
+            : 0;
+
     LOG.atInfo(
         String.format(
             Locale.US,
             "validLandMiddleHorizontalSpacing: %s, configuredLandHorizontalSpacing: %d,"
                 + " landMiddleHorizontalSpacing: %d",
-            validLandMiddleHorizontalSpacing,
-            configuredLandHorizontalSpacing,
+            shouldApplyAdjustment,
+            configuredSpacing,
             landMiddleHorizontalSpacing));
-    return validLandMiddleHorizontalSpacing
-        ? (configuredLandHorizontalSpacing - landMiddleHorizontalSpacing) / 2
-        : 0;
+
+    return shouldApplyAdjustment ? (configuredSpacing - landMiddleHorizontalSpacing) / 2 : 0;
   }
 
   private void updateMiddleSpacing() {
@@ -1681,7 +1744,8 @@ public class FooterBarMixin implements Mixin {
     tertiaryButton.setLayoutParams(tertiaryLayoutParams);
   }
 
-  private boolean isTwoPaneLayout() {
+  @VisibleForTesting
+  boolean isTwoPaneLayout() {
     return context.getResources().getBoolean(R.bool.sucTwoPaneLayoutStyle);
   }
 

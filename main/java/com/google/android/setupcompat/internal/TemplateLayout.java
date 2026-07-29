@@ -20,6 +20,7 @@ import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.res.TypedArray;
 import android.os.Build.VERSION_CODES;
+import android.os.Bundle;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -28,7 +29,12 @@ import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import androidx.annotation.Keep;
 import androidx.annotation.LayoutRes;
+import androidx.annotation.Nullable;
 import androidx.annotation.StyleRes;
+import androidx.core.view.AccessibilityDelegateCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
 import com.google.android.setupcompat.R;
 import com.google.android.setupcompat.template.Mixin;
 import java.util.HashMap;
@@ -83,6 +89,43 @@ public class TemplateLayout extends FrameLayout {
     inflateTemplate(template, containerId);
 
     a.recycle();
+
+    ViewCompat.setAccessibilityDelegate(
+        this,
+        new AccessibilityDelegateCompat() {
+          @Override
+          public void onInitializeAccessibilityNodeInfo(
+              View host, AccessibilityNodeInfoCompat info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            View scrollableView = getScrollableView();
+            if (scrollableView != null) {
+              if (scrollableView.canScrollVertically(1)) {
+                info.addAction(AccessibilityActionCompat.ACTION_SCROLL_FORWARD);
+                info.addAction(AccessibilityActionCompat.ACTION_SCROLL_DOWN);
+                info.setScrollable(true);
+              }
+              if (scrollableView.canScrollVertically(-1)) {
+                info.addAction(AccessibilityActionCompat.ACTION_SCROLL_BACKWARD);
+                info.addAction(AccessibilityActionCompat.ACTION_SCROLL_UP);
+                info.setScrollable(true);
+              }
+            }
+          }
+
+          @Override
+          public boolean performAccessibilityAction(View host, int action, Bundle args) {
+            if (action == AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD
+                || action == AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD
+                || action == AccessibilityActionCompat.ACTION_SCROLL_DOWN.getId()
+                || action == AccessibilityActionCompat.ACTION_SCROLL_UP.getId()) {
+              View scrollableView = getScrollableView();
+              if (scrollableView != null) {
+                return scrollableView.performAccessibilityAction(action, args);
+              }
+            }
+            return super.performAccessibilityAction(host, action, args);
+          }
+        });
   }
 
   /**
@@ -193,6 +236,11 @@ public class TemplateLayout extends FrameLayout {
 
   protected ViewGroup findContainer(int containerId) {
     return (ViewGroup) findViewById(containerId);
+  }
+
+  @Nullable
+  protected View getScrollableView() {
+    return null;
   }
 
   /**

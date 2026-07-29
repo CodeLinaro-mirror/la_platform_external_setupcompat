@@ -76,12 +76,6 @@ public class PartnerCustomizationLayout extends TemplateLayout {
    */
   private boolean useFullDynamicColorAttr;
 
-  /**
-   * Attribute indicating whether usage of dynamic is allowed. This corresponds to the existence of
-   * {@code app:sucFullDynamicColor} XML attribute.
-   */
-  private boolean useDynamicColor;
-
   protected Activity activity;
 
   private PersistableBundle layoutTypeBundle;
@@ -220,7 +214,6 @@ public class PartnerCustomizationLayout extends TemplateLayout {
         isSetupFlow
             || a.getBoolean(R.styleable.SucPartnerCustomizationLayout_sucUsePartnerResource, true);
 
-    useDynamicColor = a.hasValue(R.styleable.SucPartnerCustomizationLayout_sucFullDynamicColor);
     useFullDynamicColorAttr =
         a.getBoolean(R.styleable.SucPartnerCustomizationLayout_sucFullDynamicColor, false);
 
@@ -235,8 +228,6 @@ public class PartnerCustomizationLayout extends TemplateLayout {
             + enablePartnerResourceLoading()
             + " usePartnerResourceAttr="
             + usePartnerResourceAttr
-            + " useDynamicColor="
-            + useDynamicColor
             + " useFullDynamicColorAttr="
             + useFullDynamicColorAttr);
   }
@@ -480,15 +471,10 @@ public class PartnerCustomizationLayout extends TemplateLayout {
       return false;
     }
 
-    // If the dynamic theme is applied, useDynamicColor would be true and shouldApplyDynamicColor
-    // would return true.
-    if (useDynamicColor) {
+    if (useFullDynamicColorAttr) {
       return true;
     }
-    if (!PartnerConfigHelper.isSetupWizardDynamicColorEnabled(getContext())) {
-      return false;
-    }
-    return true;
+    return PartnerConfigHelper.isSetupWizardDynamicColorEnabled(getContext());
   }
 
   /**
