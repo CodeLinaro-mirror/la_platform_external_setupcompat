@@ -39,6 +39,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import androidx.annotation.ColorInt;
 import androidx.annotation.Nullable;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.setupcompat.R;
 import com.google.android.setupcompat.internal.FooterButtonPartnerConfig;
 import com.google.android.setupcompat.internal.Preconditions;
@@ -353,7 +354,13 @@ public class FooterButtonStyleUtils {
     if (PartnerConfigHelper.get(context).isPartnerConfigAvailable(buttonMinHeightConfig)) {
       float size = PartnerConfigHelper.get(context).getDimension(context, buttonMinHeightConfig);
       if (size > 0) {
-        button.setMinHeight((int) size);
+        button.setMinHeight(Math.round(size));
+        // MaterialButton has a default style min height constraint (e.g. 56dp in expressive).
+        // To allow the button to shrink below this default constraint, explicitly set the minimum
+        // height.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && button instanceof MaterialButton) {
+          button.setMinimumHeight(Math.round(size));
+        }
       }
     }
   }

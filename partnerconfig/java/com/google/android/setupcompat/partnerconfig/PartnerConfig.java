@@ -570,9 +570,11 @@ public enum PartnerConfig {
   CONFIG_FOOTER_BAR_HIDE_WHEN_IME_SHOWN(
       PartnerConfigKey.KEY_FOOTER_BAR_HIDE_WHEN_IME_SHOWN, ResourceType.BOOL),
 
-  // The flag to track if refined layout optimization is enabled.
-  CONFIG_IS_REFINED_LAYOUT_ENABLED(
-      PartnerConfigKey.KEY_IS_REFINED_LAYOUT_ENABLED, ResourceType.BOOL);
+  // The icon for more button
+  CONFIG_MORE_BUTTON_ICON(PartnerConfigKey.KEY_MORE_BUTTON_ICON, ResourceType.DRAWABLE),
+
+  // The icon for back button
+  CONFIG_BACK_BUTTON_ICON(PartnerConfigKey.KEY_BACK_BUTTON_ICON, ResourceType.DRAWABLE);
 
   /** Resource type of the partner resources type. */
   public enum ResourceType {
