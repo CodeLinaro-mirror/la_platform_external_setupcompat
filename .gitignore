@@ -1,0 +1,16 @@
+.idea/
+.gradle/
+.idea/
+.vscode/
+.kotlin/
+.buildcache/
+build/
+gradle/wrapper/
+gradlew
+gradlew.bat
+*.iml
+*.ipr
+*.iws
+*.log
+local.properties
+
