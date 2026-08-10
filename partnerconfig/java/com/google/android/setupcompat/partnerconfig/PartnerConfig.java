@@ -574,7 +574,13 @@ public enum PartnerConfig {
   CONFIG_MORE_BUTTON_ICON(PartnerConfigKey.KEY_MORE_BUTTON_ICON, ResourceType.DRAWABLE),
 
   // The icon for back button
-  CONFIG_BACK_BUTTON_ICON(PartnerConfigKey.KEY_BACK_BUTTON_ICON, ResourceType.DRAWABLE);
+  CONFIG_BACK_BUTTON_ICON(PartnerConfigKey.KEY_BACK_BUTTON_ICON, ResourceType.DRAWABLE),
+
+  // The icon size of back button.
+  CONFIG_BACK_BUTTON_ICON_SIZE(PartnerConfigKey.KEY_BACK_BUTTON_ICON_SIZE, ResourceType.DIMENSION),
+
+  // The background color of back button.
+  CONFIG_BACK_BUTTON_BG_COLOR(PartnerConfigKey.KEY_BACK_BUTTON_BG_COLOR, ResourceType.COLOR);
 
   /** Resource type of the partner resources type. */
   public enum ResourceType {
