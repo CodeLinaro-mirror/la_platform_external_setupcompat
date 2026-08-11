@@ -168,6 +168,8 @@ import java.lang.annotation.RetentionPolicy;
   PartnerConfigKey.KEY_ASSISTIVE_OPTIONS_ACTIVITY_NAME,
   PartnerConfigKey.KEY_MORE_BUTTON_ICON,
   PartnerConfigKey.KEY_BACK_BUTTON_ICON,
+  PartnerConfigKey.KEY_BACK_BUTTON_ICON_SIZE,
+  PartnerConfigKey.KEY_BACK_BUTTON_BG_COLOR,
 })
 // TODO: can be removed and always reference PartnerConfig.getResourceName()?
 @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
@@ -640,4 +642,10 @@ public @interface PartnerConfigKey {
 
   // The icon for back button
   String KEY_BACK_BUTTON_ICON = "setup_design_back_button_icon";
+
+  // The icon size of back button.
+  String KEY_BACK_BUTTON_ICON_SIZE = "setup_design_back_button_icon_size";
+
+  // The background color of back button.
+  String KEY_BACK_BUTTON_BG_COLOR = "setup_design_back_button_bg_color";
 }
