@@ -102,7 +102,7 @@ android_library {
         "main/java/com/google/android/setupcompat/util/SuwLifeCycleEnum.kt",
         "main/java/com/google/android/setupcompat/util/WizardManagerConstants.kt",
     ],
-    min_sdk_version: "23",
+    min_sdk_version: "24",
     sdk_version: "current",
 }
 
@@ -148,7 +148,7 @@ android_library {
         "PartnerConfig",
         "kotlin-parcelize-runtime",
     ],
-    min_sdk_version: "23",
+    min_sdk_version: "24",
     sdk_version: "current",
     optimize: {
         proguard_flags_files: ["proguard.flags"],
@@ -183,7 +183,7 @@ android_library {
         "PartnerConfig",
         "kotlin-parcelize-runtime",
     ],
-    min_sdk_version: "23",
+    min_sdk_version: "24",
     sdk_version: "current",
     optimize: {
         proguard_flags_files: ["proguard.flags"],
@@ -213,7 +213,7 @@ android_library {
         "error_prone_annotations",
         "kotlin-parcelize-runtime",
     ],
-    min_sdk_version: "23",
+    min_sdk_version: "24",
     sdk_version: "current",
     optimize: {
         proguard_flags_files: ["proguard.flags"],
